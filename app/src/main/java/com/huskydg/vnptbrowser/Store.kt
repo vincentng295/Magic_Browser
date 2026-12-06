@@ -17,7 +17,7 @@ class Store(ctx: Context) {
         get() = sp.getString("ip", "172.67.168.158")!!
         set(v) = sp.edit().putString("ip", v).apply()
     var home: String
-        get() = sp.getString("home", "https://example.com")!!
+        get() = sp.getString("home", HOME_DEFAULT)!!.let { if (it == "https://example.com") HOME_DEFAULT else it }
         set(v) = sp.edit().putString("home", v).apply()
     var desktop: Boolean
         get() = sp.getBoolean("desktop", false)
@@ -41,6 +41,7 @@ class Store(ctx: Context) {
     fun removeDownload(uri: String) { save("downloads", downloads().filter { it.url != uri }) }
 
     companion object {
+        const val HOME_DEFAULT = "https://duckduckgo.com/"
         val SEARCH_NAMES = listOf("DuckDuckGo", "Google", "Bing")
         val SEARCH_ACTIONS = listOf("https://duckduckgo.com/", "https://www.google.com/search", "https://www.bing.com/search")
     }

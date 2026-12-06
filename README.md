@@ -11,6 +11,12 @@
 Go `Start/Stop/CACertPEM/Probe` -> Kotlin `Engine.start / stop / caCertPEM / probe`.
 Nếu tên khác, xem file engine.aar (classes.jar) để chỉnh.
 
+## Giao diện Material You (Monet)
+Material 3 + Dynamic Color: trên Android 12+ toàn bộ UI (thanh địa chỉ, thanh dưới, dialog, cài đặt, lưới tab,
+trang Tab mới) lấy màu từ hình nền; Android < 12 dùng bảng màu xanh dự phòng (`res/values*/colors.xml`).
+Icon launcher có lớp monochrome nên hỗ trợ themed icon của Android 13+. Trang chủ mặc định: https://duckduckgo.com/
+(đổi trong Cài đặt hoặc `Store.HOME_DEFAULT`).
+
 ## Tính năng trình duyệt
 Đa tab có lưới ảnh thu nhỏ, trang Tab mới (ô tìm kiếm + lối tắt), gợi ý địa chỉ (bookmark/lịch sử),
 bookmark ★, lịch sử, quản lý tải xuống (đi qua engine), tìm trong trang, trang desktop, chia sẻ,

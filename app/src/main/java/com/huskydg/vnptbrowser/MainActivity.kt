@@ -5,10 +5,14 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslCertificate
@@ -18,17 +22,19 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Message
 import android.provider.MediaStore
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.*
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,6 +45,14 @@ import androidx.webkit.ProxyController
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.slider.Slider
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import engine.Engine
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -53,12 +67,16 @@ import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
+import com.google.android.material.R as MR
 
 class Tab(val web: WebView) {
     var title = ""
     var url = ""
     var thumb: Bitmap? = null
+    var ntp = false // đang hiện trang Tab mới cục bộ (cần dựng lại khi đổi màu)
 }
+
+private class Sug(val icon: Int, val title: String, val sub: String?, val target: String)
 
 class Dl(val name: String) {
     @Volatile var done = 0L
@@ -67,24 +85,27 @@ class Dl(val name: String) {
 }
 
 class MainActivity : AppCompatActivity() {
-    private val BLUE = Color.parseColor("#0055A5")
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     private lateinit var store: Store
+    private lateinit var pal: Palette
+    private lateinit var urlPill: LinearLayout
+    private val icons = mutableListOf<ImageView>()
+    private var statusKind = 0
     private lateinit var mainCol: LinearLayout
     private lateinit var fullHolder: FrameLayout
     private lateinit var topBar: LinearLayout
     private lateinit var bottomBar: LinearLayout
     private lateinit var urlBar: EditText
-    private lateinit var status: TextView
-    private lateinit var progress: ProgressBar
+    private lateinit var status: ImageView
+    private lateinit var progress: LinearProgressIndicator
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var container: FrameLayout
     private lateinit var suggestList: ListView
     private lateinit var findBar: LinearLayout
     private lateinit var findInput: EditText
-    private lateinit var starBtn: Button
-    private lateinit var tabBtn: Button
+    private lateinit var starBtn: ImageButton
+    private lateinit var tabBtn: TextView
 
     private val tabs = mutableListOf<Tab>()
     private var cur: Tab? = null
@@ -118,57 +139,71 @@ class MainActivity : AppCompatActivity() {
         store = Store(this)
         applyNightMode()
         super.onCreate(s)
+        pal = Palette(this)
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        topBar = LinearLayout(this).apply {
-            setBackgroundColor(BLUE); setPadding(dp(8), dp(8), dp(8), dp(8)); gravity = Gravity.CENTER_VERTICAL
+        // --- Thanh trên: [nhà] [ (trạng thái) địa chỉ (tải lại) ] ---
+        status = ImageView(this).apply {
+            setPadding(dp(14), dp(12), dp(6), dp(12)); contentDescription = "Trạng thái engine"
+            setOnClickListener { showEngineInfo() }
         }
-        status = TextView(this).apply { text = "…"; setTextColor(Color.WHITE); setPadding(0, 0, dp(8), 0); setOnClickListener { showEngineInfo() } }
         urlBar = EditText(this).apply {
-            setBackgroundColor(Color.WHITE); setTextColor(Color.BLACK); setHintTextColor(Color.GRAY)
-            setSingleLine(); setPadding(dp(12), dp(8), dp(12), dp(8))
-            hint = "Nhập địa chỉ hoặc tìm kiếm"; imeOptions = EditorInfo.IME_ACTION_GO
+            background = null; textSize = 15f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(); setPadding(dp(4), dp(8), dp(4), dp(8))
+            hint = "Tìm kiếm hoặc nhập địa chỉ"; imeOptions = EditorInfo.IME_ACTION_GO
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, _, _ -> go(text.toString()); true }
             setOnFocusChangeListener { _, f -> if (!f) hideSuggestions() }
         }
         urlBar.doAfterTextChanged { if (urlBar.hasFocus() && !settingUrl) updateSuggestions(it?.toString() ?: "") }
-        topBar.addView(status)
-        topBar.addView(urlBar, LinearLayout.LayoutParams(0, -2, 1f))
+        urlPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        urlPill.addView(status, LinearLayout.LayoutParams(dp(44), dp(48)))
+        urlPill.addView(urlBar, LinearLayout.LayoutParams(0, -2, 1f))
+        urlPill.addView(iconBtn(R.drawable.ic_refresh, "Tải lại") { cur?.web?.reload() }, LinearLayout.LayoutParams(dp(44), dp(48)))
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE }
+        topBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(6), dp(12), dp(6)) }
+        topBar.addView(iconBtn(R.drawable.ic_home, "Trang chủ") { go(store.home) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        topBar.addView(urlPill, LinearLayout.LayoutParams(0, dp(48), 1f))
 
-        findBar = LinearLayout(this).apply { visibility = View.GONE; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0) }
-        findInput = EditText(this).apply { hint = "Tìm trong trang"; setSingleLine() }
+        progress = LinearProgressIndicator(this).apply { max = 100; trackThickness = dp(3); visibility = View.GONE }
+
+        findBar = LinearLayout(this).apply { visibility = View.GONE; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(8), 0) }
+        findInput = EditText(this).apply { hint = "Tìm trong trang"; background = null; setSingleLine() }
         findInput.doAfterTextChanged { cur?.web?.findAllAsync(it?.toString() ?: "") }
         findBar.addView(findInput, LinearLayout.LayoutParams(0, -2, 1f))
-        findBar.addView(barBtn("▲") { cur?.web?.findNext(false) })
-        findBar.addView(barBtn("▼") { cur?.web?.findNext(true) })
-        findBar.addView(barBtn("✕") { closeFind() })
+        findBar.addView(iconBtn(R.drawable.ic_arrow_up, "Kết quả trước") { cur?.web?.findNext(false) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        findBar.addView(iconBtn(R.drawable.ic_arrow_down, "Kết quả sau") { cur?.web?.findNext(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        findBar.addView(iconBtn(R.drawable.ic_close, "Đóng") { closeFind() }, LinearLayout.LayoutParams(dp(48), dp(48)))
 
         // Danh sách gợi ý (bookmark + lịch sử cục bộ, không gọi mạng ngoài engine)
-        suggestList = ListView(this).apply { visibility = View.GONE }
+        suggestList = ListView(this).apply { visibility = View.GONE; divider = null }
         suggestList.setOnItemClickListener { _, _, i, _ -> go(suggestTargets[i]) }
 
         container = FrameLayout(this)
         swipe = SwipeRefreshLayout(this).apply {
-            setColorSchemeColors(BLUE)
             addView(container, ViewGroup.LayoutParams(-1, -1))
             setOnChildScrollUpCallback { _, _ -> (cur?.web?.scrollY ?: 0) > 0 }
             setOnRefreshListener { cur?.web?.reload() }
         }
 
-        bottomBar = LinearLayout(this)
-        starBtn = barBtn("☆") { toggleBookmark() }
-        tabBtn = barBtn("1") { showTabs() }
+        // --- Thanh dưới ---
+        bottomBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        starBtn = iconBtn(R.drawable.ic_star_border, "Bookmark") { toggleBookmark() }
+        tabBtn = TextView(this).apply {
+            gravity = Gravity.CENTER; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; text = "1"
+        }
+        val tabCell = FrameLayout(this).apply {
+            background = ripple(); contentDescription = "Tab"; setOnClickListener { showTabs() }
+            addView(tabBtn, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }
         listOf(
-            barBtn("◀") { cur?.web?.let { if (it.canGoBack()) it.goBack() } },
-            barBtn("▶") { cur?.web?.let { if (it.canGoForward()) it.goForward() } },
-            barBtn("⟳") { cur?.web?.reload() },
-            starBtn, tabBtn,
-            barBtn("⋮") { showMenu(it) }
-        ).forEach { bottomBar.addView(it, LinearLayout.LayoutParams(0, dp(48), 1f)) }
+            iconBtn(R.drawable.ic_arrow_back, "Quay lại") { cur?.web?.let { if (it.canGoBack()) it.goBack() } },
+            iconBtn(R.drawable.ic_arrow_forward, "Tiến") { cur?.web?.let { if (it.canGoForward()) it.goForward() } },
+            starBtn, tabCell,
+            iconBtn(R.drawable.ic_more_vert, "Menu") { showMenu(it) }
+        ).forEach { bottomBar.addView(it, LinearLayout.LayoutParams(0, dp(56), 1f)) }
 
         mainCol.addView(topBar)
         mainCol.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
@@ -187,8 +222,24 @@ class MainActivity : AppCompatActivity() {
         startEngine()
     }
 
-    private fun barBtn(t: String, onClick: (View) -> Unit) =
-        Button(this, null, android.R.attr.borderlessButtonStyle).apply { text = t; setOnClickListener(onClick) }
+    private fun ripple(): Drawable? {
+        val a = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
+        return a.getDrawable(0).also { a.recycle() }
+    }
+
+    private fun iconBtn(res: Int, desc: String, onClick: (View) -> Unit) = ImageButton(this).apply {
+        setImageResource(res); contentDescription = desc; background = ripple()
+        scaleType = ImageView.ScaleType.CENTER; setPadding(0, 0, 0, 0); setOnClickListener(onClick)
+    }.also { icons += it }
+
+    private fun shape(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
+
+    /** 0 = đang khởi động, 1 = an toàn (ECH), 2 = lỗi */
+    private fun setStatus(k: Int) {
+        statusKind = k
+        status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; else -> R.drawable.ic_search })
+        status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2 -> pal.error; else -> pal.onSurfaceVariant })
+    }
 
     private fun applyNightMode() {
         AppCompatDelegate.setDefaultNightMode(
@@ -196,12 +247,42 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /** Áp lại theme (+ Monet) sau khi đổi sáng/tối mà Activity không bị tạo lại, rồi nạp lại bảng màu. */
+    private fun refreshTheme() {
+        theme.applyStyle(R.style.Theme_VnptBrowser, true)
+        DynamicColors.applyToActivityIfAvailable(this)
+        pal = Palette(this)
+    }
+
     private fun recolor() {
+        refreshTheme()
         val n = night()
-        bottomBar.setBackgroundColor(Color.parseColor(if (n) "#1D2733" else "#EEF3FA"))
-        val fg = if (n) Color.WHITE else Color.parseColor("#1B1B1B")
-        for (i in 0 until bottomBar.childCount) (bottomBar.getChildAt(i) as? Button)?.setTextColor(fg)
-        tabs.forEach { applyWeb(it.web) }
+        window.statusBarColor = pal.surface
+        window.navigationBarColor = pal.surfaceContainer
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !n; isAppearanceLightNavigationBars = !n
+        }
+        mainCol.setBackgroundColor(pal.surface)
+        topBar.setBackgroundColor(pal.surface)
+        urlPill.background = shape(pal.surfaceContainerHigh, 24)
+        urlBar.setTextColor(pal.onSurface); urlBar.setHintTextColor(pal.onSurfaceVariant)
+        findBar.setBackgroundColor(pal.surfaceContainer)
+        findInput.setTextColor(pal.onSurface); findInput.setHintTextColor(pal.onSurfaceVariant)
+        suggestList.setBackgroundColor(pal.surface)
+        bottomBar.setBackgroundColor(pal.surfaceContainer)
+        swipe.setColorSchemeColors(pal.primary)
+        swipe.setProgressBackgroundColorSchemeColor(pal.surfaceContainerHigh)
+        progress.setIndicatorColor(pal.primary); progress.trackColor = pal.surfaceContainerHigh
+        val tint = ColorStateList.valueOf(pal.onSurfaceVariant)
+        icons.forEach { it.imageTintList = tint }
+        tabBtn.setTextColor(pal.onSurfaceVariant)
+        tabBtn.background = GradientDrawable().apply {
+            setColor(Color.TRANSPARENT); setStroke(dp(2), pal.onSurfaceVariant); cornerRadius = dp(6).toFloat()
+        }
+        setStatus(statusKind)
+        updateStar()
+        tabs.forEach { applyWeb(it.web); it.web.setBackgroundColor(pal.surface) }
+        tabs.filter { it.ntp }.forEach { loadNewTabPage(it) }
     }
 
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); recolor() }
@@ -219,6 +300,7 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (lưu mật khẩu)
         applyWeb(w)
+        w.setBackgroundColor(pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
             if (tab !== cur) return@setOnScrollChangeListener
@@ -248,6 +330,7 @@ class MainActivity : AppCompatActivity() {
             }
             override fun onPageStarted(v: WebView, u: String, f: Bitmap?) {
                 tab.url = if (isNewTabUrl(u)) "" else u
+                if (!isNewTabUrl(u)) tab.ntp = false
                 if (tab === cur) { setUrlText(tab.url); updateStar(); showBars() }
             }
             override fun onPageFinished(v: WebView, u: String) {
@@ -318,8 +401,8 @@ class MainActivity : AppCompatActivity() {
     private fun isNewTabUrl(u: String) = u.isBlank() || u.startsWith("data:") || u == "about:blank"
 
     private fun loadNewTabPage(tab: Tab) {
-        tab.url = ""; tab.title = "Tab mới"
-        tab.web.loadDataWithBaseURL(null, NewTabPage.html(store), "text/html", "utf-8", null)
+        tab.url = ""; tab.title = "Tab mới"; tab.ntp = true
+        tab.web.loadDataWithBaseURL(null, NewTabPage.html(store, pal), "text/html", "utf-8", null)
         if (tab === cur) setUrlText("")
     }
 
@@ -394,8 +477,8 @@ class MainActivity : AppCompatActivity() {
     // ============================== Lưới tab (có ảnh thu nhỏ) ==============================
     private fun showTabs() {
         cur?.let { capture(it) }
-        val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setTitle("Tab")
+        val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val dlg = MaterialAlertDialogBuilder(this).setTitle("Tab")
             .setView(ScrollView(this).apply { addView(grid) })
             .setPositiveButton("+ Tab mới") { _, _ -> newTab(null) }
             .setNegativeButton("Đóng", null).create()
@@ -404,24 +487,31 @@ class MainActivity : AppCompatActivity() {
             grid.removeAllViews()
             for (t in tabs.toList()) {
                 val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6))
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8))
                     background = GradientDrawable().apply {
-                        setColor(Color.TRANSPARENT); cornerRadius = dp(10).toFloat()
-                        setStroke(dp(if (t === cur) 3 else 1), if (t === cur) BLUE else Color.GRAY)
+                        setColor(if (t === cur) pal.secondaryContainer else pal.surfaceContainerHigh); cornerRadius = dp(20).toFloat()
+                        if (t === cur) setStroke(dp(2), pal.primary)
                     }
                 }
                 val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 head.addView(TextView(this).apply {
                     text = t.title.ifBlank { "Tab mới" }; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; textSize = 12f
+                    setTextColor(if (t === cur) pal.onSecondaryContainer else pal.onSurface); setPadding(dp(4), 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                head.addView(TextView(this).apply {
-                    text = "✕"; setPadding(dp(8), dp(4), dp(4), dp(4)); setOnClickListener { closeTab(t); fill() }
-                })
+                head.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_close); setPadding(dp(6), dp(6), dp(6), dp(6))
+                    imageTintList = ColorStateList.valueOf(pal.onSurfaceVariant); background = ripple()
+                    contentDescription = "Đóng tab"; setOnClickListener { closeTab(t); fill() }
+                }, LinearLayout.LayoutParams(dp(28), dp(28)))
                 card.addView(head)
                 card.addView(ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Color.parseColor("#33888888"))
+                    scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(pal.surfaceContainerHighest)
                     t.thumb?.let { setImageBitmap(it) }
-                }, LinearLayout.LayoutParams(-1, dp(150)))
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat()) }
+                    }
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(6) })
                 card.setOnClickListener { dlg.dismiss(); select(t) }
                 grid.addView(card, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
                     width = 0; setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -459,13 +549,36 @@ class MainActivity : AppCompatActivity() {
         val low = s.lowercase()
         fun hit(e: Entry) = e.title.lowercase().contains(low) || e.url.lowercase().contains(low)
         val seen = HashSet<String>()
-        val items = mutableListOf("🔍 $s" to s)
-        store.bookmarks().filter(::hit).take(3).forEach { if (seen.add(it.url)) items += "★ ${it.title}\n${it.url}" to it.url }
-        store.history().filter(::hit).take(6).forEach { if (seen.add(it.url)) items += "🕘 ${it.title}\n${it.url}" to it.url }
-        suggestTargets = items.map { it.second }
-        suggestList.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, items.map { it.first })
+        val items = mutableListOf(Sug(R.drawable.ic_search, s, null, s))
+        store.bookmarks().filter(::hit).take(3).forEach { if (seen.add(it.url)) items += Sug(R.drawable.ic_star, it.title, it.url, it.url) }
+        store.history().filter(::hit).take(6).forEach { if (seen.add(it.url)) items += Sug(R.drawable.ic_history, it.title, it.url, it.url) }
+        suggestTargets = items.map { it.target }
+        suggestList.adapter = SugAdapter(items)
         suggestList.visibility = View.VISIBLE
         swipe.visibility = View.GONE
+    }
+
+    private inner class SugAdapter(val items: List<Sug>) : BaseAdapter() {
+        override fun getCount() = items.size
+        override fun getItem(i: Int) = items[i]
+        override fun getItemId(i: Int) = i.toLong()
+        override fun getView(i: Int, v: View?, parent: ViewGroup?): View {
+            val it = items[i]
+            val ctx = this@MainActivity
+            val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(10)) }
+            row.addView(ImageView(ctx).apply {
+                setImageResource(it.icon); imageTintList = ColorStateList.valueOf(pal.onSurfaceVariant)
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), 0, 0, 0) }
+            col.addView(TextView(ctx).apply {
+                text = it.title; textSize = 16f; setTextColor(pal.onSurface); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            it.sub?.let { sub -> col.addView(TextView(ctx).apply {
+                text = sub; textSize = 12f; setTextColor(pal.onSurfaceVariant); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+            }) }
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            return row
+        }
     }
 
     private fun hideSuggestions() {
@@ -474,7 +587,9 @@ class MainActivity : AppCompatActivity() {
 
     // ============================== Bookmark / lịch sử / tải xuống ==============================
     private fun updateStar() {
-        starBtn.text = if (cur?.url?.let { it.isNotBlank() && store.isBookmarked(it) } == true) "★" else "☆"
+        val on = cur?.url?.let { it.isNotBlank() && store.isBookmarked(it) } == true
+        starBtn.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_border)
+        starBtn.imageTintList = ColorStateList.valueOf(if (on) pal.primary else pal.onSurfaceVariant)
     }
 
     private fun toggleBookmark() {
@@ -528,7 +643,7 @@ class MainActivity : AppCompatActivity() {
         if (labels.isEmpty() && empty.isNotEmpty()) { toast(empty); return }
         val lv = ListView(this)
         lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-        val b = AlertDialog.Builder(this).setTitle(title).setView(lv).setNegativeButton("Đóng", null)
+        val b = MaterialAlertDialogBuilder(this).setTitle(title).setView(lv).setNegativeButton("Đóng", null)
         neutral?.let { n -> b.setNeutralButton(n.first) { _, _ -> n.second() } }
         val d = b.create()
         lv.setOnItemClickListener { _, _, i, _ -> d.dismiss(); onClick(i) }
@@ -578,7 +693,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun clearData() {
-        AlertDialog.Builder(this).setTitle("Xóa dữ liệu duyệt web?")
+        MaterialAlertDialogBuilder(this).setTitle("Xóa dữ liệu duyệt web?")
             .setMessage("Xóa cookie, cache, lưu trữ trang và lịch sử. Bookmark được giữ lại.")
             .setPositiveButton("Xóa") { _, _ ->
                 tabs.forEach { it.web.clearCache(true); it.web.clearHistory() }
@@ -589,43 +704,58 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettings() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        fun label(t: String) = TextView(this).apply { text = t; textSize = 12f; setPadding(0, dp(12), 0, 0) }.also { box.addView(it) }
-        fun field(h: String, v: String) = EditText(this).apply { hint = h; setText(v); setSingleLine() }.also { box.addView(it) }
-        fun spinner(items: List<String>, sel: Int) = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items); setSelection(sel)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
+        fun label(t: String) = TextView(this).apply {
+            text = t; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.primary); setPadding(0, dp(16), 0, dp(6))
         }.also { box.addView(it) }
+        fun field(h: String, v: String): TextInputEditText {
+            val til = TextInputLayout(this, null, MR.attr.textInputOutlinedStyle).apply { hint = h }
+            val et = TextInputEditText(til.context).apply { setText(v); setSingleLine() }
+            til.addView(et)
+            box.addView(til, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            return et
+        }
+        fun segmented(items: List<String>, sel: Int): MaterialButtonToggleGroup {
+            val g = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+            val ids = items.map { View.generateViewId() }
+            items.forEachIndexed { i, t ->
+                g.addView(MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+                    id = ids[i]; text = t; setSingleLine()
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            g.check(ids[sel.coerceIn(0, items.lastIndex)])
+            box.addView(g, LinearLayout.LayoutParams(-1, -2))
+            return g
+        }
+        fun MaterialButtonToggleGroup.index() = (0 until childCount).indexOfFirst { getChildAt(it).id == checkedButtonId }.coerceAtLeast(0)
 
         label("Công cụ tìm kiếm")
-        val engineSp = spinner(Store.SEARCH_NAMES, store.searchEngine)
+        val engineSp = segmented(Store.SEARCH_NAMES, store.searchEngine)
         label("Giao diện")
-        val darkSp = spinner(listOf("Theo hệ thống", "Sáng", "Tối"), store.darkMode)
+        val darkSp = segmented(listOf("Hệ thống", "Sáng", "Tối"), store.darkMode)
         val zoomLabel = label("Cỡ chữ: ${store.textZoom}%")
-        val zoom = SeekBar(this).apply {
-            max = 70; progress = store.textZoom - 80
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) { zoomLabel.text = "Cỡ chữ: ${p + 80}%" }
-                override fun onStartTrackingTouch(s: SeekBar) {}
-                override fun onStopTrackingTouch(s: SeekBar) {}
-            })
+        val zoom = Slider(this).apply {
+            valueFrom = 80f; valueTo = 150f; stepSize = 5f
+            value = (((store.textZoom.coerceIn(80, 150) - 80) / 5) * 5 + 80).toFloat()
+            addOnChangeListener { _, v, _ -> zoomLabel.text = "Cỡ chữ: ${v.toInt()}%" }
         }.also { box.addView(it) }
         label("Trang chủ")
         val home = field("Trang chủ", store.home)
-        label("Worker hostname")
+        label("Kết nối")
         val worker = field("Worker hostname", store.workerHost)
-        label("IP ép cố định")
         val ip = field("IP ép cố định", store.forcedIp)
 
-        AlertDialog.Builder(this).setTitle("Cài đặt").setView(ScrollView(this).apply { addView(box) })
+        MaterialAlertDialogBuilder(this).setTitle("Cài đặt").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Lưu") { _, _ ->
                 val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp
                 store.workerHost = worker.text.toString().trim()
                 store.forcedIp = ip.text.toString().trim()
-                store.home = normalize(home.text.toString())
-                store.searchEngine = engineSp.selectedItemPosition
-                store.textZoom = zoom.progress + 80
-                val darkChanged = darkSp.selectedItemPosition != store.darkMode
-                store.darkMode = darkSp.selectedItemPosition
+                store.home = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
+                store.searchEngine = engineSp.index()
+                store.textZoom = zoom.value.toInt()
+                val dark = darkSp.index()
+                val darkChanged = dark != store.darkMode
+                store.darkMode = dark
                 if (darkChanged) applyNightMode()
                 recolor()
                 if (changed) startEngine()
@@ -639,13 +769,13 @@ class MainActivity : AppCompatActivity() {
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
             "\nProxy: 127.0.0.1:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
             "Đổi Chromium: Cài đặt > Tùy chọn nhà phát triển > Triển khai WebView."
-        AlertDialog.Builder(this).setTitle("VNPT Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
+        MaterialAlertDialogBuilder(this).setTitle("VNPT Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
 
     // ============================== Quyền (camera/micro/vị trí) ==============================
     private fun askPermission(msg: String, perms: List<String>, anyOf: Boolean, cb: (Boolean) -> Unit) {
         fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
-        AlertDialog.Builder(this).setMessage(msg).setCancelable(false)
+        MaterialAlertDialogBuilder(this).setMessage(msg).setCancelable(false)
             .setPositiveButton("Cho phép") { _, _ ->
                 val missing = perms.filter { !granted(it) }
                 if (missing.isEmpty() || (anyOf && perms.any { granted(it) })) cb(true)
@@ -660,7 +790,7 @@ class MainActivity : AppCompatActivity() {
     // ============================== Engine ==============================
     private fun startEngine() {
         ready = false
-        status.text = "⏳"
+        setStatus(0)
         val worker = store.workerHost; val ip = store.forcedIp
         Executors.newSingleThreadExecutor().execute {
             try {
@@ -670,22 +800,22 @@ class MainActivity : AppCompatActivity() {
                 proxyPort = port
                 val err = Engine.probe()
                 runOnUiThread {
-                    if (err.isNotEmpty()) { status.text = "⚠ ECH"; showError(err); return@runOnUiThread }
+                    if (err.isNotEmpty()) { setStatus(2); showError(err); return@runOnUiThread }
                     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-                        status.text = "⚠"; showError("WebView không hỗ trợ PROXY_OVERRIDE"); return@runOnUiThread
+                        setStatus(2); showError("WebView không hỗ trợ PROXY_OVERRIDE"); return@runOnUiThread
                     }
                     val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // không có DIRECT: fail-closed
                     ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
-                        status.text = "🔒 ECH"; ready = true
+                        setStatus(1); ready = true
                         if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
                     }
                 }
-            } catch (e: Exception) { runOnUiThread { status.text = "⚠"; showError(e.message ?: "lỗi") } }
+            } catch (e: Exception) { runOnUiThread { setStatus(2); showError(e.message ?: "lỗi") } }
         }
     }
 
     private fun showError(m: String) {
-        AlertDialog.Builder(this).setTitle("Bị chặn (fail-closed)").setMessage(m)
+        MaterialAlertDialogBuilder(this).setTitle("Bị chặn (fail-closed)").setMessage(m)
             .setPositiveButton("Thử lại") { _, _ -> startEngine() }.show()
     }
 

@@ -41,6 +41,7 @@ dependencies {
     implementation(files("libs/engine.aar"))   // gomobile bind output
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")   // Material 3 + Dynamic Color (Monet)
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 }
