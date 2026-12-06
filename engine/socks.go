@@ -2,10 +2,6 @@ package engine
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -26,8 +22,8 @@ import (
 //	everything else                                                          -> Worker raw TCP relay (WebSocket <-> TCP)
 //
 // Only CONNECT is served. UDP ASSOCIATE (QUIC, games, VoIP) is refused: the Worker is a TCP relay, so apps fall back to TCP.
-// The listener is bound to a random 127.16.0.0/12 address and port, and by default needs a random user/password
-// (RFC 1929) so that another app on the phone cannot burn the Worker's quota through it.
+// The listener is bound to a random 127.16.0.0/12 address and port, with no authentication (the random address and
+// port are the only secret, like the browser's own local proxy).
 
 // Ports on which Cloudflare's proxy serves web traffic. A Cloudflare-hosted name on any other port goes to the Worker.
 var cfWebPorts = map[string]bool{
@@ -35,10 +31,9 @@ var cfWebPorts = map[string]bool{
 	"2086": true, "2087": true, "2095": true, "2096": true, "8080": true, "8443": true, "8880": true,
 }
 
-// StartVPN opens the SOCKS5 inbound and returns the node uri for Magic V2Ray:
-// socks://<base64url(user:pass)>@127.x.y.z:port, or socks://127.x.y.z:port when auth is false.
+// StartVPN opens the SOCKS5 inbound and returns the node uri for Magic V2Ray: socks://127.x.y.z:port.
 // Needs the engine started in Blind mode. Calling it again returns the same uri.
-func StartVPN(auth bool) (string, error) {
+func StartVPN() (string, error) {
 	e := cur
 	if e == nil {
 		return "", errors.New("engine not started")
@@ -55,23 +50,17 @@ func StartVPN(auth bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	user, pass, cred := "", "", ""
-	if auth {
-		// "user:pass" is 24 bytes, a multiple of 3, so its base64 has no '=' padding.
-		user, pass = randHex(4), randHex(8)[:15]
-		cred = base64.RawURLEncoding.EncodeToString([]byte(user+":"+pass)) + "@"
-	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	e.vpnLn = ln
-	e.vpnURI = "socks://" + cred + net.JoinHostPort(host, strconv.Itoa(port))
-	logf("VPN    SOCKS5 listening on %s (auth=%v)", net.JoinHostPort(host, strconv.Itoa(port)), auth)
+	e.vpnURI = "socks://" + net.JoinHostPort(host, strconv.Itoa(port))
+	logf("VPN    SOCKS5 listening on %s", net.JoinHostPort(host, strconv.Itoa(port)))
 	go func() {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			go e.serveSocks(c, user, pass)
+			go e.serveSocks(c)
 		}
 	}()
 	return e.vpnURI, nil
@@ -113,20 +102,14 @@ func (e *core) stopVPN() {
 	}
 }
 
-func randHex(n int) string {
-	b := make([]byte, n)
-	rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
 func socksReply(c net.Conn, code byte) {
 	c.Write([]byte{5, code, 0, 1, 0, 0, 0, 0, 0, 0})
 }
 
-func (e *core) serveSocks(c net.Conn, user, pass string) {
+func (e *core) serveSocks(c net.Conn) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(15 * time.Second))
-	host, port, err := socksHandshake(c, user, pass)
+	host, port, err := socksHandshake(c)
 	if err != nil {
 		return // the handshake already answered where the protocol asks for it
 	}
@@ -134,8 +117,8 @@ func (e *core) serveSocks(c net.Conn, user, pass string) {
 	e.vpnConnect(c, host, port)
 }
 
-// socksHandshake: RFC 1928 greeting, optional RFC 1929 user/password, then the request. Only CONNECT is accepted.
-func socksHandshake(c net.Conn, user, pass string) (string, int, error) {
+// socksHandshake: RFC 1928 greeting (no authentication), then the request. Only CONNECT is accepted.
+func socksHandshake(c net.Conn) (string, int, error) {
 	var h [2]byte
 	if _, err := io.ReadFull(c, h[:]); err != nil {
 		return "", 0, err
@@ -147,13 +130,9 @@ func socksHandshake(c net.Conn, user, pass string) (string, int, error) {
 	if _, err := io.ReadFull(c, methods); err != nil {
 		return "", 0, err
 	}
-	want := byte(0x00)
-	if user != "" {
-		want = 0x02
-	}
 	found := false
 	for _, m := range methods {
-		if m == want {
+		if m == 0x00 {
 			found = true
 		}
 	}
@@ -161,31 +140,7 @@ func socksHandshake(c net.Conn, user, pass string) (string, int, error) {
 		c.Write([]byte{5, 0xFF})
 		return "", 0, errors.New("no acceptable authentication method")
 	}
-	c.Write([]byte{5, want})
-	if want == 0x02 {
-		var v [2]byte // version, ulen
-		if _, err := io.ReadFull(c, v[:]); err != nil || v[0] != 1 {
-			return "", 0, errors.New("bad auth version")
-		}
-		u := make([]byte, v[1])
-		if _, err := io.ReadFull(c, u); err != nil {
-			return "", 0, err
-		}
-		var pl [1]byte
-		if _, err := io.ReadFull(c, pl[:]); err != nil {
-			return "", 0, err
-		}
-		p := make([]byte, pl[0])
-		if _, err := io.ReadFull(c, p); err != nil {
-			return "", 0, err
-		}
-		ok := subtle.ConstantTimeCompare(u, []byte(user)) & subtle.ConstantTimeCompare(p, []byte(pass))
-		if ok != 1 {
-			c.Write([]byte{1, 1})
-			return "", 0, errors.New("bad credentials")
-		}
-		c.Write([]byte{1, 0})
-	}
+	c.Write([]byte{5, 0x00})
 	var rq [4]byte // ver, cmd, rsv, atyp
 	if _, err := io.ReadFull(c, rq[:]); err != nil {
 		return "", 0, err

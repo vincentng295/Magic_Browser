@@ -80,7 +80,7 @@ The launcher icon has a monochrome layer, so it supports Android 13+ themed icon
 
 Menu → **VPN Mode** sends the whole device through the engine, using [Magic V2Ray](https://github.com/vincentng295/Magic_V2Ray) as the VPN:
 
-1. The engine opens a **SOCKS5 inbound** on a random `127.x.y.z:port` (`engine/socks.go`). By default it needs a random user/password; Settings → *VPN Mode (Magic V2Ray)* turns that off for a Magic V2Ray that rejects `socks://` credentials.
+1. The engine opens a **SOCKS5 inbound** on a random `127.x.y.z:port` (`engine/socks.go`). No authentication: the random address and port are the only secret.
 2. The app sends one `CONNECT` to Magic V2Ray with `uri=socks://…` and `overrides = {"traffic":{"hijackDns":true,"fakeDnsLocal":true,"sniffing":true,"routeOnly":false}}`, and `exclude=<this app>` so the engine's own traffic does not loop back into the VPN. You confirm the session in Magic V2Ray.
 3. FakeDNS + sniffing (route-only off) make Magic V2Ray hand the SOCKS5 inbound the real **domain name**, which decides the route:
    - site behind Cloudflare (A/AAAA in Cloudflare ranges, on a Cloudflare web port) → raw TCP **directly to the Forced IP** (the "static IP" in Settings);

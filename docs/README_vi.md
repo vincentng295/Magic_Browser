@@ -109,7 +109,7 @@ Chưa có: tab ẩn danh (WebView nhiều profile có thể không áp dụng pr
 
 Menu → **Chế độ VPN** đưa cả thiết bị qua engine, dùng [Magic V2Ray](https://github.com/vincentng295/Magic_V2Ray) làm VPN:
 
-1. Engine mở **SOCKS5 inbound** ở `127.x.y.z:port` ngẫu nhiên (`engine/socks.go`). Mặc định cần user/mật khẩu ngẫu nhiên; Cài đặt → *Chế độ VPN (Magic V2Ray)* cho phép tắt nếu Magic V2Ray từ chối thông tin đăng nhập trong `socks://`.
+1. Engine mở **SOCKS5 inbound** ở `127.x.y.z:port` ngẫu nhiên (`engine/socks.go`). Không có xác thực: địa chỉ và port ngẫu nhiên là bí mật duy nhất.
 2. App gửi một `CONNECT` tới Magic V2Ray với `uri=socks://…` và `overrides = {"traffic":{"hijackDns":true,"fakeDnsLocal":true,"sniffing":true,"routeOnly":false}}`, kèm `exclude=<app này>` để lưu lượng của engine không bị vòng lại vào VPN. Bạn xác nhận phiên trong Magic V2Ray.
 3. FakeDNS + sniffing (route-only tắt) giúp Magic V2Ray đưa cho SOCKS5 inbound **tên miền thật**, từ đó chọn đường:
    - web nằm sau Cloudflare (A/AAAA thuộc dải Cloudflare, cổng web của Cloudflare) → TCP thô **đi thẳng tới Forced IP** ("IP tĩnh" trong Cài đặt);

@@ -796,7 +796,6 @@ class MainActivity : AppCompatActivity() {
         val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
         val secret = field(getString(R.string.field_secret), store.workerSecret)
         label(getString(R.string.label_vpn))
-        val vpnAuthSp = segmented(listOf(getString(R.string.vpn_auth_on), getString(R.string.vpn_auth_off)), if (store.vpnAuth) 0 else 1)
         TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { box.addView(it) }
 
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.settings)).setView(ScrollView(this).apply { addView(box) })
@@ -807,7 +806,6 @@ class MainActivity : AppCompatActivity() {
                 store.forcedIp = ip.text.toString().trim()
                 store.mode = modeSp.index()
                 store.workerSecret = secret.text.toString().trim()
-                store.vpnAuth = vpnAuthSp.index() == 0
                 store.home = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
                 store.searchEngine = engineSp.index()
                 store.textZoom = zoom.value.toInt()
@@ -885,10 +883,9 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             permCb = null; permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) // only for the notification; VPN Mode goes on either way
         }
-        val auth = store.vpnAuth
         Executors.newSingleThreadExecutor().execute {
             try {
-                val uri = Engine.startVPN(auth)
+                val uri = Engine.startVPN()
                 runOnUiThread {
                     startForegroundService(Intent(this, VpnModeService::class.java))
                     if (!MagicV2Ray.connect(this, uri, getString(R.string.app_name), MagicV2Ray.VPN_OVERRIDES)) {
