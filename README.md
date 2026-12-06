@@ -12,6 +12,8 @@ Go `Start/Stop/CACertPEM/Probe` -> Kotlin `Engine.start / stop / caCertPEM / pro
 Nếu tên khác, xem file engine.aar (classes.jar) để chỉnh.
 
 ## Tính năng trình duyệt
-Đa tab, bookmark (★), lịch sử, tìm trong trang, trang desktop, chia sẻ, tải file (đi qua engine),
-upload file, mở link target=_blank thành tab mới, xóa dữ liệu, cài đặt Worker/IP/trang chủ.
-Chưa có: tab riêng tư, quyền camera/mic/định vị, toàn màn hình video, tải blob:.
+Đa tab có lưới ảnh thu nhỏ, trang Tab mới (ô tìm kiếm + lối tắt), gợi ý địa chỉ (bookmark/lịch sử),
+bookmark ★, lịch sử, quản lý tải xuống (đi qua engine), tìm trong trang, trang desktop, chia sẻ,
+kéo để làm mới, cuộn ẩn thanh, video toàn màn hình, quyền camera/micro/vị trí, upload file,
+Autofill của Android, chế độ sáng/tối, cỡ chữ, chọn công cụ tìm kiếm, cài đặt Worker/IP/trang chủ.
+Chưa có: tab ẩn danh (WebView nhiều profile có thể không áp dụng proxy -> rò rỉ), extension, đồng bộ, tải blob:.

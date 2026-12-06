@@ -23,6 +23,28 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("desktop", false)
         set(v) = sp.edit().putBoolean("desktop", v).apply()
 
+    var searchEngine: Int
+        get() = sp.getInt("search", 0)
+        set(v) = sp.edit().putInt("search", v).apply()
+    /** 0 = theo hệ thống, 1 = sáng, 2 = tối */
+    var darkMode: Int
+        get() = sp.getInt("dark", 0)
+        set(v) = sp.edit().putInt("dark", v).apply()
+    var textZoom: Int
+        get() = sp.getInt("zoom", 100)
+        set(v) = sp.edit().putInt("zoom", v).apply()
+
+    fun downloads() = load("downloads")
+    fun addDownload(name: String, uri: String) {
+        val l = downloads(); l.add(0, Entry(name, uri)); save("downloads", l.take(200))
+    }
+    fun removeDownload(uri: String) { save("downloads", downloads().filter { it.url != uri }) }
+
+    companion object {
+        val SEARCH_NAMES = listOf("DuckDuckGo", "Google", "Bing")
+        val SEARCH_ACTIONS = listOf("https://duckduckgo.com/", "https://www.google.com/search", "https://www.bing.com/search")
+    }
+
     fun bookmarks() = load("bookmarks")
     fun history() = load("history")
 
