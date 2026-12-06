@@ -44,6 +44,17 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("rtcguard", true)
         set(v) = sp.edit().putBoolean("rtcguard", v).apply()
 
+    /** CthulhuJs fingerprint spoofing (see Cthulhu). Off by default: it can break picky sites. */
+    var cthulhu: Boolean
+        get() = sp.getBoolean("cthulhu", false)
+        set(v) = sp.edit().putBoolean("cthulhu", v).apply()
+    /** Stable per-install seed so the spoofed fingerprint doesn't change on every page load. */
+    val cthulhuSeed: Int
+        get() = sp.getInt("cthseed", 0).let { s ->
+            if (s != 0) s else (1..Int.MAX_VALUE).random().also { sp.edit().putInt("cthseed", it).apply() }
+        }
+    fun newCthulhuSeed() { sp.edit().putInt("cthseed", (1..Int.MAX_VALUE).random()).apply() }
+
     /** Third-party cookies in WebView (off by default, like Chrome's "blocked"). */
     var thirdPartyCookies: Boolean
         get() = sp.getBoolean("cookies3p", false)

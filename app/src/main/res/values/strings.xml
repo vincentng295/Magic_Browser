@@ -147,6 +147,10 @@
     <string name="menu_webrtc">WebRTC protection</string>
     <string name="webrtc_on">WebRTC protection on: IPs hidden, calls/P2P may not work</string>
     <string name="webrtc_off">WebRTC protection off: real IPs may leak</string>
+    <string name="menu_cthulhu">Fingerprint spoofing (CthulhuJs)</string>
+    <string name="cthulhu_on">Fingerprint spoofing on: canvas, audio, WebGL, fonts, navigator are randomized. Some sites may break</string>
+    <string name="cthulhu_off">Fingerprint spoofing off</string>
+    <string name="cthulhu_missing">Fingerprint engine is not in this build (cthulhu.js missing from assets)</string>
     <string name="sheet_secure">This connection is secure</string>
     <string name="sheet_secure_sub">Encrypted through the engine. Tap for engine details.</string>
     <string name="sheet_noech">Connected, but the site name is visible</string>

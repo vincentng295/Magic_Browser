@@ -5,3 +5,5 @@ app/build/
 build/
 .gradle/
 local.properties
+app/src/main/assets/cthulhu.js
+cthulhu/node_modules/

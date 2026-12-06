@@ -147,6 +147,10 @@
     <string name="menu_webrtc">Chống lộ IP WebRTC</string>
     <string name="webrtc_on">Đã bật chống lộ IP WebRTC: cuộc gọi/P2P có thể không hoạt động</string>
     <string name="webrtc_off">Đã tắt chống lộ IP WebRTC: IP thật có thể bị lộ</string>
+    <string name="menu_cthulhu">Chống dấu vân tay (CthulhuJs)</string>
+    <string name="cthulhu_on">Đã bật chống dấu vân tay: canvas, audio, WebGL, font, navigator bị làm nhiễu. Một số trang có thể lỗi</string>
+    <string name="cthulhu_off">Đã tắt chống dấu vân tay</string>
+    <string name="cthulhu_missing">Bản build này chưa có engine chống dấu vân tay (thiếu cthulhu.js trong assets)</string>
     <string name="sheet_secure">Kết nối này an toàn</string>
     <string name="sheet_secure_sub">Được mã hoá qua engine. Chạm để xem chi tiết engine.</string>
     <string name="sheet_noech">Đã kết nối, nhưng tên trang web có thể bị nhìn thấy</string>

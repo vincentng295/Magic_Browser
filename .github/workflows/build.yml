@@ -85,6 +85,18 @@ jobs:
           mkdir -p ../app/libs
           gomobile bind -target=android -androidapi 24 -o ../app/libs/engine.aar .
 
+      # ---- CthulhuJs -> app/src/main/assets/cthulhu.js ----
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build cthulhu.js
+        working-directory: cthulhu
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm run build:android
+          test -s ../app/src/main/assets/cthulhu.js
+
       # ---- APK ----
       - name: Build release APK
         run: gradle :app:assembleRelease --no-daemon

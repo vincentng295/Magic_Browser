@@ -119,3 +119,9 @@ Menu → **Chế độ VPN** đưa cả thiết bị qua engine, dùng [Magic V2
 4. Foreground service giữ engine sống khi trình duyệt ở nền. Tắt chế độ VPN từ menu, từ thông báo, hoặc khi Magic V2Ray ngắt kết nối.
 
 Giới hạn: chỉ TCP (UDP/QUIC bị từ chối, app tự chuyển sang TCP). App khác tự làm TLS nên engine không thêm ECH được: ở đường Cloudflare trực tiếp, tên site (SNI) lộ với nhà mạng trừ khi chính app dùng ECH. Địa chỉ riêng tư, loopback, link-local bị từ chối.
+
+## Chống dấu vân tay (CthulhuJs)
+
+[CthulhuJs](cthulhu/) (MIT) được đóng gói sẵn: menu → **Chống dấu vân tay** sẽ làm nhiễu canvas, audio, WebGL, font, client-rects, navigator, screen… trong mọi trang và iframe, với seed cố định theo từng lần cài. Mặc định tắt (có thể làm một số trang lỗi). WebRTC do tính năng chống lộ IP WebRTC sẵn có của Magic Browser xử lý.
+
+Engine được build từ `cthulhu/` ra `app/src/main/assets/cthulhu.js` (CI tự làm). Build local: `cd cthulhu && npm install && npm run build:android`.

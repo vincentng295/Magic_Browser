@@ -119,3 +119,9 @@ Multiple tabs with a thumbnail grid, a New Tab page (search box + shortcuts), ad
 pull to refresh, scroll to hide bars, fullscreen video, camera/microphone/location permissions, file upload,
 Android Autofill, light/dark mode, font size, search engine selection, Worker/IP/homepage settings.
 Not available yet: incognito tabs (multi-profile WebView may not apply the proxy -> leak), extensions, sync, blob: downloads.
+
+## Fingerprint spoofing (CthulhuJs)
+
+[CthulhuJs](cthulhu/) (MIT) is bundled: menu → **Fingerprint spoofing** randomizes canvas, audio, WebGL, fonts, client-rects, navigator, screen… in every page and iframe, using a stable per-install seed. Off by default (it can break picky sites). WebRTC is left to Magic Browser's own WebRTC protection.
+
+The engine is built from `cthulhu/` into `app/src/main/assets/cthulhu.js` (CI does this automatically). For a local build: `cd cthulhu && npm install && npm run build:android`.

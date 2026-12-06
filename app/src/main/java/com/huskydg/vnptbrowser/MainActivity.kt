@@ -75,6 +75,7 @@ class Tab(val web: WebView) {
     var url = ""
     var thumb: Bitmap? = null
     var rtc: androidx.webkit.ScriptHandler? = null
+    var cth: androidx.webkit.ScriptHandler? = null
     var ntp = false // local New Tab page is showing (must be rebuilt when colors change)
 }
 
@@ -344,6 +345,7 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (password saving)
         applyWeb(w)
         installRtc(tab)
+        installCth(tab)
         w.setBackgroundColor(pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
@@ -510,6 +512,13 @@ class MainActivity : AppCompatActivity() {
         t.rtc?.remove(); t.rtc = null
         if (!store.webrtcGuard || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         t.rtc = WebViewCompat.addDocumentStartJavaScript(t.web, WebRtcGuard.script(exitIp), setOf("*"))
+    }
+
+    private fun installCth(t: Tab) {
+        t.cth?.remove(); t.cth = null
+        if (!store.cthulhu || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val js = Cthulhu.script(this, store.cthulhuSeed, store.desktop, safe = true) ?: return
+        t.cth = WebViewCompat.addDocumentStartJavaScript(t.web, js, setOf("*"))
     }
 
     /** Asks an IP echo service through the engine, so the answer is the address websites see (the Worker's), not the phone's. */
@@ -761,6 +770,7 @@ class MainActivity : AppCompatActivity() {
         m.menu.add(0, 4, 0, getString(R.string.find_in_page))
         m.menu.add(0, 5, 0, getString(R.string.menu_desktop)).apply { isCheckable = true; isChecked = store.desktop }
         m.menu.add(0, 15, 0, getString(R.string.menu_webrtc)).apply { isCheckable = true; isChecked = store.webrtcGuard }
+        m.menu.add(0, 16, 0, getString(R.string.menu_cthulhu)).apply { isCheckable = true; isChecked = store.cthulhu }
         m.menu.add(0, 6, 0, getString(R.string.menu_share))
         m.menu.add(0, 7, 0, getString(R.string.home))
         m.menu.add(0, 8, 0, getString(R.string.settings))
@@ -776,8 +786,17 @@ class MainActivity : AppCompatActivity() {
                 3 -> showHistory()
                 11 -> showDownloads()
                 4 -> { findBar.visibility = View.VISIBLE; findInput.requestFocus() }
-                5 -> { store.desktop = !store.desktop; tabs.forEach { t -> applyWeb(t.web) }; cur?.web?.reload() }
+                5 -> { store.desktop = !store.desktop; tabs.forEach { t -> applyWeb(t.web); installCth(t) }; cur?.web?.reload() }
                 15 -> { store.webrtcGuard = !store.webrtcGuard; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload(); toast(getString(if (store.webrtcGuard) R.string.webrtc_on else R.string.webrtc_off)) }
+                16 -> {
+                    if (!Cthulhu.available(this)) { toast(getString(R.string.cthulhu_missing)) }
+                    else {
+                        store.cthulhu = !store.cthulhu
+                        if (store.cthulhu) store.newCthulhuSeed()
+                        tabs.forEach { t -> installCth(t) }; cur?.web?.reload()
+                        toast(getString(if (store.cthulhu) R.string.cthulhu_on else R.string.cthulhu_off))
+                    }
+                }
                 6 -> cur?.url?.takeIf { u -> u.startsWith("http") }?.let { u ->
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
