@@ -67,6 +67,25 @@ trang Tab mới) lấy màu từ hình nền; Android < 12 dùng bảng màu xan
 Icon launcher có lớp monochrome nên hỗ trợ themed icon của Android 13+. Trang chủ mặc định: https://duckduckgo.com/
 (đổi trong Cài đặt hoặc `Store.HOME_DEFAULT`).
 
+## Chẩn đoán & mã lỗi
+- Menu → **Kiểm tra kết nối** chạy từng bước (cấu hình ECH → TLS+ECH tới Worker → `/_health` → tunnel → TLS qua tunnel). Dấu ✗ đầu tiên là chỗ hỏng. Nếu `/_health` lỗi nghĩa là Worker vẫn đang chạy `worker.js` cũ.
+- Menu → **Nhật ký lưu lượng** hiện mỗi kết nối một dòng (host, kết quả, dung lượng, thời gian tới byte đầu; `<- destination sent nothing` nghĩa là tunnel mở được nhưng trang đích không trả lời). Chỉ lưu trong bộ nhớ, không ghi query string, mất khi khởi động lại hoặc bấm **Xóa hết**.
+- Worker trả lỗi dạng JSON `{ok:false, code, message}` kèm header `X-Proxy-Error`:
+
+| Status | `code` | Ý nghĩa |
+|---|---|---|
+| 400 | `missing_url` | Compat: đường dẫn không phải `/https://host/...` |
+| 400 | `bad_target` | Blind: thiếu hoặc sai `h`/`p` |
+| 403 | `forbidden` | Blind: sai hoặc thiếu secret |
+| 403 | `target_not_allowed` | Blind: Worker từ chối đích (vd. site nằm sau Cloudflare) |
+| 426 | `upgrade_required` | Blind: không phải WebSocket upgrade |
+| 502 | `connect_failed` | Blind: kết nối TCP thất bại (lý do trong `message`) |
+| 502 | `upstream_failed` | Compat: `fetch()` tới trang đích bị lỗi |
+| 504 | `connect_timeout` | Blind: trang đích không nhận kết nối trong 10 giây |
+| 500 | `internal` | Lỗi bất ngờ trong Worker |
+
+App hiện mã lỗi trong trang lỗi và trong nhật ký. Nếu `/_t` trả HTTP mà không có `X-Proxy-Error` thì Worker đang chạy bản cũ.
+
 ## Ngôn ngữ
 Giao diện có tiếng Anh (mặc định) và tiếng Việt, tự theo ngôn ngữ hệ thống. Chuỗi nằm ở `app/src/main/res/values/strings.xml` và `values-vi/strings.xml`; muốn thêm ngôn ngữ, chép `strings.xml` vào thư mục `values-<mã>/` mới rồi dịch.
 

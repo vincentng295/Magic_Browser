@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
 var hopByHop = []string{"Connection", "Keep-Alive", "Proxy-Connection", "Proxy-Authenticate",
@@ -145,12 +146,22 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	out.Host = e.workerHost
 	out.Header.Set("X-Original-Host", host)
 
+	t0 := time.Now()
 	resp, err := e.rt.RoundTrip(out)
 	if err != nil {
+		logf("COMPAT %-7s %s%s FAIL %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
 		http.Error(w, e.pageErr(host, err), 502)
 		return
 	}
 	defer resp.Body.Close()
+	var sentBytes int64
+	defer func() {
+		extra := ""
+		if code := resp.Header.Get("X-Proxy-Error"); code != "" {
+			extra = "  worker-error=" + code
+		}
+		logf("COMPAT %-7s %s%s -> %d %s (%dms)%s", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, human(sentBytes), ms(t0), extra)
+	}()
 	stripHop(resp.Header)
 	for k, v := range resp.Header { // Location, Set-Cookie... kept as is
 		w.Header()[k] = v
@@ -169,6 +180,7 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				return
 			}
+			sentBytes += int64(n)
 			if fl != nil {
 				fl.Flush()
 			}
@@ -206,6 +218,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 		http.Error(w, e.pageErr(r.Host, err), 502)
 		return
 	}
+	logf("COMPAT WS      %s -> %d", r.Host, resp.StatusCode)
 	cc, cbuf, err := hj.Hijack()
 	if err != nil {
 		up.Close()

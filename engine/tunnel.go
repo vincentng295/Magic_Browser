@@ -7,6 +7,7 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -73,8 +75,18 @@ func (e *core) dialTunnel(ctx context.Context, host, port string) (*wsConn, erro
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
+		te := &tunnelErr{status: resp.StatusCode, code: resp.Header.Get("X-Proxy-Error")}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		var j struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(body, &j) == nil && j.Message != "" {
+			te.msg = j.Message
+		} else {
+			te.msg = string(body)
+		}
 		raw.Close()
-		return nil, fmt.Errorf("tunnel refused: HTTP %d", resp.StatusCode)
+		return nil, te
 	}
 	sum := sha1.Sum([]byte(key + wsGUID))
 	if resp.Header.Get("Sec-WebSocket-Accept") != base64.StdEncoding.EncodeToString(sum[:]) {
@@ -193,6 +205,41 @@ func (w *wsConn) Close() error {
 	return nil
 }
 
+// tunnelErr is a refusal from the Worker (see worker.js `fail()` for the codes).
+type tunnelErr struct {
+	status    int
+	code, msg string
+}
+
+func (t *tunnelErr) Error() string {
+	if t.code == "" {
+		return fmt.Sprintf("Worker answered HTTP %d without an error code (outdated worker.js? redeploy the latest one). %s", t.status, clip(t.msg, 120))
+	}
+	return fmt.Sprintf("Worker error %s (HTTP %d): %s", t.code, t.status, clip(t.msg, 160))
+}
+
+// net.Conn plumbing so a wsConn can carry a tls.Client (used by Diagnose).
+func (w *wsConn) LocalAddr() net.Addr                { return w.c.LocalAddr() }
+func (w *wsConn) RemoteAddr() net.Addr               { return w.c.RemoteAddr() }
+func (w *wsConn) SetDeadline(t time.Time) error      { return w.c.SetDeadline(t) }
+func (w *wsConn) SetReadDeadline(t time.Time) error  { return w.c.SetReadDeadline(t) }
+func (w *wsConn) SetWriteDeadline(t time.Time) error { return w.c.SetWriteDeadline(t) }
+
+// counter counts bytes written through it and remembers when the first byte went through.
+type counter struct {
+	w     io.Writer
+	n     int64
+	first int64 // unix nanos of the first write, 0 = none yet
+}
+
+func (c *counter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	if n > 0 && atomic.AddInt64(&c.n, int64(n)) == int64(n) {
+		atomic.StoreInt64(&c.first, time.Now().UnixNano())
+	}
+	return n, err
+}
+
 // serveBlind handles one browser connection in Blind mode: CONNECT host:port becomes a raw tunnel;
 // a plain-HTTP proxy request is replayed through the tunnel to port 80 (the Worker sees it in clear,
 // as anyone on the path to an http:// site would).
@@ -200,6 +247,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	defer c.Close()
 	var host, port string
 	connect := req.Method == http.MethodConnect
+	kind := "CONNECT"
 	if connect {
 		var err error
 		if host, port, err = net.SplitHostPort(req.Host); err != nil {
@@ -207,6 +255,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 			return
 		}
 	} else {
+		kind = req.Method
 		host, port = req.URL.Hostname(), req.URL.Port()
 		if host == "" {
 			host = req.Host
@@ -218,16 +267,21 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 			port = "80"
 		}
 	}
+	target := net.JoinHostPort(host, port)
 
+	t0 := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	up, err := e.dialTunnel(ctx, host, port)
 	cancel()
 	if err != nil {
+		logf("BLIND  %-7s %s FAIL %v (%dms)", kind, target, err, ms(t0))
 		msg := e.pageErr(host, err)
 		fmt.Fprintf(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(msg), msg)
 		return
 	}
 	defer up.Close()
+	tOpen := time.Now()
+	logf("BLIND  %-7s %s tunnel open (%dms)", kind, target, tOpen.Sub(t0).Milliseconds())
 
 	if connect {
 		c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
@@ -235,12 +289,33 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		req.Header.Del("Proxy-Connection")
 		req.Close = true // one request per tunnel
 		if err := req.Write(up); err != nil {
+			logf("BLIND  %-7s %s FAIL write request: %v", kind, target, err)
 			return
 		}
 	}
 
+	sent, recv := &counter{w: up}, &counter{w: c}
+	// A tunnel that opens but never answers is the classic "timed out" symptom: say so in the log.
+	warn := time.AfterFunc(20*time.Second, func() {
+		if atomic.LoadInt64(&recv.n) == 0 {
+			logf("BLIND  %-7s %s WARN no bytes from destination after 20s (browser sent %s)", kind, target, human(atomic.LoadInt64(&sent.n)))
+		}
+	})
 	done := make(chan struct{}, 2)
-	go func() { io.Copy(up, br); done <- struct{}{} }() // browser -> Worker (br may hold buffered bytes)
-	go func() { io.Copy(c, up); done <- struct{}{} }()  // Worker -> browser
+	go func() { io.Copy(sent, br); done <- struct{}{} }() // browser -> Worker (br may hold buffered bytes)
+	go func() { io.Copy(recv, up); done <- struct{}{} }() // Worker -> browser
 	<-done
+	warn.Stop()
+
+	ttfb := "none"
+	if f := atomic.LoadInt64(&recv.first); f != 0 {
+		ttfb = fmt.Sprintf("%dms", (f-tOpen.UnixNano())/1e6)
+	}
+	note := ""
+	if atomic.LoadInt64(&recv.n) == 0 {
+		note = "  <- destination sent nothing"
+	}
+	logf("BLIND  %-7s %s closed up=%s down=%s ttfb=%s total=%dms%s", kind, target,
+		human(atomic.LoadInt64(&sent.n)), human(atomic.LoadInt64(&recv.n)), ttfb, ms(t0), note)
 }
+

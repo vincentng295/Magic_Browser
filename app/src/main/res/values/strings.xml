@@ -69,4 +69,13 @@
     <string name="dl_started">Downloading %1$s</string>
     <string name="dl_done">Download complete: %1$s</string>
     <string name="dl_failed">Download failed: %1$s</string>
+    <string name="menu_desktop">Desktop site</string>
+    <string name="menu_traffic_log">Traffic log</string>
+    <string name="menu_conn_test">Connection test</string>
+    <string name="log_title">Traffic log (memory only)</string>
+    <string name="log_empty">No traffic logged yet</string>
+    <string name="log_cleared">Log cleared</string>
+    <string name="refresh">Refresh</string>
+    <string name="conn_test_title">Connection test</string>
+    <string name="conn_test_running">Running test…</string>
 </resources>

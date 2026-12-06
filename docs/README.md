@@ -67,6 +67,25 @@ New Tab page) takes its colors from the wallpaper; Android < 12 uses a fallback 
 The launcher icon has a monochrome layer, so it supports Android 13+ themed icons. Default homepage: https://duckduckgo.com/
 (change it in Settings or `Store.HOME_DEFAULT`).
 
+## Diagnostics & error codes
+- Menu → **Connection test** walks the path step by step (ECH config → TLS+ECH to the Worker → `/_health` → tunnel → TLS through the tunnel). The first ✗ is where it breaks. A `/_health` failure means the old `worker.js` is still deployed.
+- Menu → **Traffic log** shows one line per connection (host, result, bytes, time-to-first-byte; `<- destination sent nothing` marks a tunnel that opened but never answered). It lives in memory only, never stores query strings, and is cleared on restart or with **Clear all**.
+- The Worker answers errors as JSON `{ok:false, code, message}` plus an `X-Proxy-Error` header:
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 400 | `missing_url` | Compat: path is not `/https://host/...` |
+| 400 | `bad_target` | Blind: missing or invalid `h`/`p` |
+| 403 | `forbidden` | Blind: wrong or missing secret |
+| 403 | `target_not_allowed` | Blind: Workers refused the destination (e.g. Cloudflare-hosted site) |
+| 426 | `upgrade_required` | Blind: not a WebSocket upgrade |
+| 502 | `connect_failed` | Blind: TCP connect failed (reason in `message`) |
+| 502 | `upstream_failed` | Compat: `fetch()` to the destination threw |
+| 504 | `connect_timeout` | Blind: destination didn't accept the connection in 10 s |
+| 500 | `internal` | Unexpected Worker exception |
+
+The app shows the code in the error page and in the log. HTTP answers without `X-Proxy-Error` from `/_t` mean an outdated Worker.
+
 ## Languages
 The UI is localized in English (default) and Vietnamese and follows the system language. Strings live in `app/src/main/res/values/strings.xml` and `values-vi/strings.xml`; to add a language, copy `strings.xml` into a new `values-<code>/` folder and translate it.
 

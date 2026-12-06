@@ -4,10 +4,25 @@
 //            The Worker sees HTTP in clear (the app decrypts HTTPS locally) and strips WebView fingerprints.
 //   Blind  : wss://<worker>/_t?h=<host>&p=<port>[&k=<secret>]  ->  raw TCP relay to host:port.
 //            TLS runs end-to-end between the browser and the destination site; the Worker only sees ciphertext.
+//   Health : GET /_health  ->  JSON, used by the app's "Connection test" to check this version is deployed.
+//
+// Errors are always JSON { ok:false, code, message } with the HTTP status below and an `X-Proxy-Error: <code>` header:
+//   400 missing_url        Compat: path is not /https://host/...
+//   400 bad_target         Blind: missing/invalid h or p
+//   403 forbidden          Blind: wrong or missing secret (k)
+//   403 target_not_allowed Blind: Workers refused the destination (e.g. Cloudflare-hosted sites)
+//   426 upgrade_required   Blind: request was not a WebSocket upgrade
+//   502 connect_failed     Blind: TCP connect to the destination failed (message has the reason)
+//   502 upstream_failed    Compat: fetch() to the destination threw
+//   504 connect_timeout    Blind: destination did not accept the TCP connection in time
+//   500 internal           unexpected Worker exception
 //
 // Deploy: Workers & Pages -> Create Worker -> Edit code -> paste this file -> Deploy.
 
 import { connect } from 'cloudflare:sockets'
+
+const VERSION = 2
+const CONNECT_TIMEOUT_MS = 10000
 
 // Optional shared secret for Blind mode (the TCP relay is more abusable than an HTTP proxy).
 // Leave '' to disable; otherwise set the same value in the app (Settings -> Worker secret).
@@ -19,34 +34,62 @@ const DROP_HEADERS = [
   'sec-ch-ua', 'sec-ch-ua-full-version-list',
 ]
 
+function fail(status, code, message, extra) {
+  return new Response(JSON.stringify({ ok: false, code, message, ...extra }), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'x-proxy-error': code, 'cache-control': 'no-store' },
+  })
+}
+
 export default {
   async fetch(request) {
-    const url = new URL(request.url)
-    if (url.pathname === '/_t') return handleTunnel(request, url)
-    return handleProxy(request, url)
+    try {
+      const url = new URL(request.url)
+      if (url.pathname === '/_health') {
+        return new Response(JSON.stringify({
+          ok: true, version: VERSION, modes: ['compat', 'blind'], secret: !!SECRET,
+          colo: (request.cf && request.cf.colo) || null,
+        }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+      }
+      if (url.pathname === '/_t') return await handleTunnel(request, url)
+      return await handleProxy(request, url)
+    } catch (e) {
+      return fail(500, 'internal', String((e && e.message) || e))
+    }
   },
 }
 
 // ======================== Blind mode: WebSocket <-> TCP relay ========================
 async function handleTunnel(request, url) {
   if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
-    return new Response('Expected WebSocket', { status: 426 })
+    return fail(426, 'upgrade_required', 'Expected a WebSocket upgrade request')
   }
   if (SECRET && url.searchParams.get('k') !== SECRET) {
-    return new Response('Forbidden', { status: 403 })
+    return fail(403, 'forbidden', 'Missing or wrong secret')
   }
   const host = url.searchParams.get('h') || ''
   const port = parseInt(url.searchParams.get('p') || '', 10)
-  if (!host || !(port > 0 && port < 65536)) return new Response('Bad target', { status: 400 })
+  if (!host || !(port > 0 && port < 65536)) return fail(400, 'bad_target', 'Need ?h=<host>&p=<port>')
 
   // Connect first so a failure becomes a clean HTTP error instead of a dead WebSocket.
-  // Note: Workers cannot open sockets to Cloudflare-hosted sites, so those fail here with 502.
-  let sock
+  // Note: Workers cannot open sockets to Cloudflare-hosted sites, so those fail here.
+  let sock, timer
   try {
     sock = connect({ hostname: host, port })
-    await sock.opened
+    await Promise.race([
+      sock.opened,
+      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('__timeout__')), CONNECT_TIMEOUT_MS) }),
+    ])
   } catch (e) {
-    return new Response('Connect failed: ' + (e && e.message ? e.message : e), { status: 502 })
+    try { sock && sock.close() } catch (_) {}
+    const msg = String((e && e.message) || e)
+    if (msg === '__timeout__') return fail(504, 'connect_timeout', `${host}:${port} did not accept the connection within ${CONNECT_TIMEOUT_MS / 1000}s`)
+    if (/cloudflare|not allowed|blocked|prohibited/i.test(msg)) {
+      return fail(403, 'target_not_allowed', msg, { hint: 'Workers cannot connect to Cloudflare-hosted sites' })
+    }
+    return fail(502, 'connect_failed', msg)
+  } finally {
+    clearTimeout(timer)
   }
 
   const pair = new WebSocketPair()
@@ -83,27 +126,31 @@ async function handleProxy(request, url) {
   // /https://example.com/ -> https://example.com/ ; fixes the case where "//" got collapsed into "/"
   const targetUrl = (url.pathname.substring(1) + url.search).replace(/^(https?:)\/(?!\/)/, '$1//')
   if (!/^https?:\/\//.test(targetUrl)) {
-    return new Response('Missing url', { status: 400 })
+    return fail(400, 'missing_url', 'Expected /https://host/path')
   }
 
   const headers = new Headers(request.headers)
   for (const h of DROP_HEADERS) headers.delete(h)
 
-  // ---- WebSocket: fetch() the target URL with Upgrade, return the 101 response directly (it has .webSocket) ----
-  if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
-    return fetch(targetUrl, { method: 'GET', headers })
+  try {
+    // ---- WebSocket: fetch() the target URL with Upgrade, return the 101 response directly (it has .webSocket) ----
+    if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+      return await fetch(targetUrl, { method: 'GET', headers })
+    }
+
+    // ---- Plain HTTP ----
+    // redirect: 'manual' is VERY IMPORTANT: return the 3xx + Location + Set-Cookie untouched so the browser follows on its own.
+    // With 'follow', cookies set during redirect hops are lost -> Google sign-in (many redirects) breaks.
+    const upstream = await fetch(targetUrl, {
+      method: request.method,
+      headers,
+      body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
+      redirect: 'manual',
+    })
+
+    // Create a new response (headers are mutable); keep multiple Set-Cookie headers intact
+    return new Response(upstream.body, upstream)
+  } catch (e) {
+    return fail(502, 'upstream_failed', String((e && e.message) || e))
   }
-
-  // ---- Plain HTTP ----
-  // redirect: 'manual' is VERY IMPORTANT: return the 3xx + Location + Set-Cookie untouched so the browser follows on its own.
-  // With 'follow', cookies set during redirect hops are lost -> Google sign-in (many redirects) breaks.
-  const upstream = await fetch(targetUrl, {
-    method: request.method,
-    headers,
-    body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
-    redirect: 'manual',
-  })
-
-  // Create a new response (headers are mutable); keep multiple Set-Cookie headers intact
-  return new Response(upstream.body, upstream)
 }

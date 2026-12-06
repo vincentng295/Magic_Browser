@@ -677,11 +677,13 @@ class MainActivity : AppCompatActivity() {
         m.menu.add(0, 3, 0, getString(R.string.menu_history))
         m.menu.add(0, 11, 0, getString(R.string.menu_downloads))
         m.menu.add(0, 4, 0, getString(R.string.find_in_page))
-        m.menu.add(0, 5, 0, "Trang desktop").apply { isCheckable = true; isChecked = store.desktop }
+        m.menu.add(0, 5, 0, getString(R.string.menu_desktop)).apply { isCheckable = true; isChecked = store.desktop }
         m.menu.add(0, 6, 0, getString(R.string.menu_share))
         m.menu.add(0, 7, 0, getString(R.string.home))
         m.menu.add(0, 8, 0, getString(R.string.settings))
         m.menu.add(0, 9, 0, getString(R.string.menu_clear_data))
+        m.menu.add(0, 12, 0, getString(R.string.menu_traffic_log))
+        m.menu.add(0, 13, 0, getString(R.string.menu_conn_test))
         m.menu.add(0, 10, 0, getString(R.string.menu_engine_info))
         m.setOnMenuItemClickListener {
             when (it.itemId) {
@@ -698,6 +700,8 @@ class MainActivity : AppCompatActivity() {
                 8 -> showSettings()
                 9 -> clearData()
                 10 -> showEngineInfo()
+                12 -> showTrafficLog()
+                13 -> showConnTest()
             }
             true
         }
@@ -790,6 +794,36 @@ class MainActivity : AppCompatActivity() {
                 recolor()
                 if (changed) startEngine()
             }.setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
+    /** Monospace, selectable, scrolled-to-bottom text view for logs and reports. */
+    private fun monoScroll(text: String): ScrollView {
+        val tv = TextView(this).apply {
+            typeface = Typeface.MONOSPACE; textSize = 11f; setTextIsSelectable(true)
+            setPadding(dp(16), dp(8), dp(16), dp(8)); this.text = text
+        }
+        return ScrollView(this).apply { addView(tv); post { fullScroll(View.FOCUS_DOWN) } }
+    }
+
+    /** What the engine did for each connection (host, result, bytes, timings). Kept in memory only. */
+    private fun showTrafficLog() {
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.log_title))
+            .setView(monoScroll(Engine.logs().ifBlank { getString(R.string.log_empty) }))
+            .setPositiveButton(getString(R.string.refresh)) { _, _ -> showTrafficLog() }
+            .setNeutralButton(getString(R.string.clear_all)) { _, _ -> Engine.clearLogs(); toast(getString(R.string.log_cleared)) }
+            .setNegativeButton(getString(R.string.close), null).show()
+    }
+
+    /** Walks ECH -> Worker -> /_health -> tunnel -> TLS step by step; the first ✗ is where it breaks. */
+    private fun showConnTest() {
+        toast(getString(R.string.conn_test_running))
+        Executors.newSingleThreadExecutor().execute {
+            val report = try { Engine.diagnose() } catch (e: Exception) { e.message ?: getString(R.string.err_generic) }
+            runOnUiThread {
+                MaterialAlertDialogBuilder(this).setTitle(getString(R.string.conn_test_title))
+                    .setView(monoScroll(report)).setPositiveButton("OK", null).show()
+            }
+        }
     }
 
     private fun showEngineInfo() {

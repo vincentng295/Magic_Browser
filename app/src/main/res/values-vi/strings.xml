@@ -69,4 +69,13 @@
     <string name="dl_started">Đang tải %1$s</string>
     <string name="dl_done">Đã tải xong: %1$s</string>
     <string name="dl_failed">Tải thất bại: %1$s</string>
+    <string name="menu_desktop">Trang desktop</string>
+    <string name="menu_traffic_log">Nhật ký lưu lượng</string>
+    <string name="menu_conn_test">Kiểm tra kết nối</string>
+    <string name="log_title">Nhật ký lưu lượng (chỉ trong bộ nhớ)</string>
+    <string name="log_empty">Chưa có lưu lượng nào</string>
+    <string name="log_cleared">Đã xóa nhật ký</string>
+    <string name="refresh">Làm mới</string>
+    <string name="conn_test_title">Kiểm tra kết nối</string>
+    <string name="conn_test_running">Đang kiểm tra…</string>
 </resources>
