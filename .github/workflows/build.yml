@@ -1,0 +1,112 @@
+name: Build VNPT Serverless Browser
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      # ---- Keystore: secret MV2R_KEYSTORE_ENV -> MV2R_KEYSTORE.env ----
+      - name: Prepare keystore
+        id: ks
+        env:
+          MV2R_KEYSTORE_ENV: ${{ secrets.MV2R_KEYSTORE_ENV }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MV2R_KEYSTORE_ENV:-}" ]; then
+            echo "No MV2R_KEYSTORE_ENV secret: building unsigned APK."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$MV2R_KEYSTORE_ENV" > MV2R_KEYSTORE.env
+
+          # Parse KEY=VALUE (không dùng `source`, tránh lỗi với ký tự đặc biệt trong mật khẩu)
+          get() { grep -E "^$1=" MV2R_KEYSTORE.env | head -n1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//'; }
+          KEY_PASSWORD="$(get MV_KEY_PASSWORD)"
+          KEYSTORE_PASSWORD="$(get MV_KEYSTORE_PASSWORD)"
+          KEY_ALIAS="$(get MV_KEY_ALIAS)"
+          KEYSTORE_B64="$(get MV_KEYSTORE_BASE64)"
+          for v in KEY_PASSWORD KEYSTORE_PASSWORD KEY_ALIAS KEYSTORE_B64; do
+            [ -n "${!v}" ] || { echo "::error::MV2R_KEYSTORE.env thiếu giá trị cho $v"; exit 1; }
+          done
+
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "::add-mask::$KEY_ALIAS"
+          echo "::add-mask::$KEYSTORE_B64"
+
+          printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "MV_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+            echo "MV_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "MV_KEY_ALIAS=$KEY_ALIAS"
+            echo "MV_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # ---- Go engine -> AAR ----
+      - name: Build engine.aar
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          # gomobile mới yêu cầu x/mobile nằm trong module (tool directive)
+          go get -tool golang.org/x/mobile/cmd/gobind
+          go get golang.org/x/mobile/bind
+          go mod tidy
+          gomobile init
+          mkdir -p ../app/libs
+          gomobile bind -target=android -androidapi 24 -o ../app/libs/engine.aar .
+
+      # ---- APK ----
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Cleanup secrets
+        if: always()
+        run: rm -f MV2R_KEYSTORE.env "$RUNNER_TEMP/release.jks"
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          f=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          if [ "${{ steps.ks.outputs.signed }}" = "true" ]; then n=VNPT-Serverless-Browser.apk; else n=VNPT-Serverless-Browser-unsigned.apk; fi
+          cp "$f" "dist/$n"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VNPT-Serverless-Browser
+          path: dist/*.apk
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.ks.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk

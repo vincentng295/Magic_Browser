@@ -1,0 +1,7 @@
+MV2R_KEYSTORE.env
+*.jks
+app/libs/
+app/build/
+build/
+.gradle/
+local.properties
