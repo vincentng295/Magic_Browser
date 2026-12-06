@@ -25,6 +25,13 @@ func stripHop(h http.Header) {
 	}
 }
 
+// scrub: bỏ dấu hiệu "Android WebView" (Google chặn đăng nhập từ WebView nhúng).
+func scrub(h http.Header) {
+	h.Del("X-Requested-With")
+	h.Del("Sec-Ch-Ua")
+	h.Del("Sec-Ch-Ua-Full-Version-List")
+}
+
 func (e *core) serveClient(c net.Conn) {
 	br := bufio.NewReader(c)
 	req, err := http.ReadRequest(br)
@@ -129,6 +136,7 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	}
 	out.Header = r.Header.Clone()
 	stripHop(out.Header)
+	scrub(out.Header)
 	out.ContentLength = r.ContentLength
 	out.Host = e.workerHost
 	out.Header.Set("X-Original-Host", host)
@@ -180,6 +188,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 	}
 	out, _ := http.NewRequest(r.Method, upURL, nil)
 	out.Header = r.Header.Clone() // giữ Upgrade, Connection, Sec-WebSocket-*, Origin
+	scrub(out.Header)
 	out.Host = e.workerHost
 	if err := out.Write(up); err != nil {
 		up.Close()

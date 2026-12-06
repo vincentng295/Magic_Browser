@@ -88,6 +88,11 @@ class Dl(val name: String) {
 class MainActivity : AppCompatActivity() {
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
+    // UA di động như Chrome thường: bỏ "; wv" và "Version/x.y" để Google không coi là WebView nhúng
+    private val mobileUa by lazy {
+        WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
+    }
+
     private lateinit var store: Store
     private lateinit var pal: Palette
     private lateinit var urlPill: LinearLayout
@@ -443,7 +448,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyWeb(w: WebView) {
         val d = store.desktop
-        w.settings.userAgentString = if (d) DESKTOP_UA else null
+        w.settings.userAgentString = if (d) DESKTOP_UA else mobileUa
         w.settings.useWideViewPort = d
         w.settings.loadWithOverviewMode = d
         w.settings.textZoom = store.textZoom
