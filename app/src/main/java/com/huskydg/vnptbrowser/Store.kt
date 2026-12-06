@@ -16,6 +16,14 @@ class Store(ctx: Context) {
     var forcedIp: String
         get() = sp.getString("ip", "172.67.168.158")!!
         set(v) = sp.edit().putString("ip", v).apply()
+    /** 0 = Compat (MITM rewrite), 1 = Blind (end-to-end TLS through a TCP-relay Worker) */
+    var mode: Int
+        get() = sp.getInt("mode", 0)
+        set(v) = sp.edit().putInt("mode", v).apply()
+    /** Optional shared secret for Blind mode (must match SECRET in worker.js) */
+    var workerSecret: String
+        get() = sp.getString("secret", "")!!
+        set(v) = sp.edit().putString("secret", v).apply()
     var home: String
         get() = sp.getString("home", HOME_DEFAULT)!!.let { if (it == "https://example.com") HOME_DEFAULT else it }
         set(v) = sp.edit().putString("home", v).apply()
@@ -42,6 +50,7 @@ class Store(ctx: Context) {
 
     companion object {
         const val HOME_DEFAULT = "https://duckduckgo.com/"
+        val MODE_NAMES = listOf("Compat", "Blind")
         val SEARCH_NAMES = listOf("DuckDuckGo", "Google", "Bing")
         val SEARCH_ACTIONS = listOf("https://duckduckgo.com/", "https://www.google.com/search", "https://www.bing.com/search")
     }

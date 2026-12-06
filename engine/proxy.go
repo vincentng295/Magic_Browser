@@ -39,6 +39,10 @@ func (e *core) serveClient(c net.Conn) {
 		c.Close()
 		return
 	}
+	if e.mode == modeBlind {
+		e.serveBlind(c, br, req)
+		return
+	}
 	if req.Method == http.MethodConnect {
 		host := req.URL.Hostname()
 		if host == "" {

@@ -760,14 +760,31 @@ class MainActivity : AppCompatActivity() {
         label("Trang chủ")
         val home = field("Trang chủ", store.home)
         label("Kết nối")
+        val modeSp = segmented(Store.MODE_NAMES, store.mode)
+        val modeInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)) }
+            .also { box.addView(it) }
+        fun showModeInfo() {
+            modeInfo.text = if (modeSp.index() == 0)
+                "Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, " +
+                    "nhưng chủ Worker thấy toàn bộ nội dung."
+            else
+                "Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). " +
+                    "Không vào được site nằm sau Cloudflare, và dễ bị Google chặn đăng nhập hơn."
+        }
+        showModeInfo()
+        modeSp.addOnButtonCheckedListener { _, _, checked -> if (checked) showModeInfo() }
         val worker = field("Worker hostname", store.workerHost)
         val ip = field("IP ép cố định", store.forcedIp)
+        val secret = field("Worker secret (Blind, tùy chọn)", store.workerSecret)
 
         MaterialAlertDialogBuilder(this).setTitle("Cài đặt").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Lưu") { _, _ ->
-                val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp
+                val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp ||
+                    modeSp.index() != store.mode || secret.text.toString().trim() != store.workerSecret
                 store.workerHost = worker.text.toString().trim()
                 store.forcedIp = ip.text.toString().trim()
+                store.mode = modeSp.index()
+                store.workerSecret = secret.text.toString().trim()
                 store.home = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
                 store.searchEngine = engineSp.index()
                 store.textZoom = zoom.value.toInt()
@@ -785,7 +802,7 @@ class MainActivity : AppCompatActivity() {
         val cr = Regex("Chrome/([\\d.]+)").find(WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)
         val msg = "Engine: " + (if (cr != null) "Chromium $cr" else "không xác định (không phải Chromium?)") +
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
-            "\nProxy: 127.0.0.1:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
+            "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: 127.0.0.1:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
             "Đổi Chromium: Cài đặt > Tùy chọn nhà phát triển > Triển khai WebView."
         MaterialAlertDialogBuilder(this).setTitle("Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
@@ -810,11 +827,12 @@ class MainActivity : AppCompatActivity() {
         ready = false
         setStatus(0)
         val worker = store.workerHost; val ip = store.forcedIp
+        val mode = store.mode; val secret = store.workerSecret
         Executors.newSingleThreadExecutor().execute {
             try {
-                val port = Engine.start(filesDir.absolutePath, worker, ip, 0).toInt()
-                val pem = Engine.caCertPEM()
-                caCert = parseCa(pem)
+                val port = Engine.start(filesDir.absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
+                // Blind mode has no local CA: the WebView validates the real site certificates itself
+                caCert = if (mode == 0) parseCa(Engine.caCertPEM()) else null
                 proxyPort = port
                 val err = Engine.probe()
                 runOnUiThread {
@@ -864,7 +882,7 @@ class MainActivity : AppCompatActivity() {
         Executors.newSingleThreadExecutor().execute {
             try {
                 val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))) as HttpURLConnection
-                if (conn is HttpsURLConnection) conn.sslSocketFactory = trustOurCa()
+                if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
                 ua?.let { conn.setRequestProperty("User-Agent", it) }
                 CookieManager.getInstance().getCookie(u)?.let { conn.setRequestProperty("Cookie", it) }
                 conn.connectTimeout = 20000

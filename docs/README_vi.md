@@ -11,9 +11,23 @@
 
 ## Đổi tên API gomobile
 Go `Start/Stop/CACertPEM/Probe` -> Kotlin `Engine.start / stop / caCertPEM / probe`.
+`Start(dir, workerHost, forcedIP, port, mode, secret)` nhận chế độ (`0` = Compat, `1` = Blind) và secret tùy chọn cho chế độ Blind.
 Nếu tên khác, xem file engine.aar (classes.jar) để chỉnh.
 
-## ⚠️ Cảnh báo bảo mật: đừng dùng Worker của người lạ
+## Hai chế độ (Cài đặt → Kết nối)
+
+| | **Compat** | **Blind** |
+|---|---|---|
+| Cách hoạt động | App giải mã HTTPS cục bộ (CA cục bộ) rồi gửi từng request cho Worker để Worker tải trang | TLS đi thẳng từ trình duyệt tới trang đích; Worker chỉ là TCP relay thô (WebSocket ↔ TCP) |
+| Chủ Worker thấy gì | **Tất cả**: URL, nội dung, cookie, mật khẩu | Chỉ `host:port` đích, thời điểm và dung lượng. Trang `http://` thuần thì thấy bản rõ |
+| Đăng nhập Google, site khó tính | Chạy tốt hơn (đã lọc header WebView/proxy) | Có thể bị chặn (không sửa được header bên trong TLS) |
+| Site nằm sau Cloudflare | Vào được | **Không vào được** (Worker không mở socket tới site Cloudflare; app báo 502) |
+| CA cục bộ | Có dùng (chỉ tin trong app) | Không dùng |
+
+Cả hai chế độ đều kết nối tới Worker bằng TLS 1.3 + ECH với IP ép cố định và chặn kết nối (fail-closed) nếu không có ECH.
+Dùng **Blind** khi không hoàn toàn tin Worker (kể cả Worker của người khác); chỉ dùng **Compat** với Worker của chính bạn.
+
+## ⚠️ Cảnh báo bảo mật (chế độ Compat): đừng dùng Worker của người lạ
 Engine chạy một proxy MITM cục bộ (tự ký CA, giải mã HTTPS trong app) rồi gửi **toàn bộ request dưới dạng rõ** tới Worker
 (`https://<worker>/<url đích>`). Vì vậy **chủ của Worker thấy và sửa được mọi thứ bạn làm trên trình duyệt**:
 - mọi URL, nội dung trang, form, **cookie, token phiên, mật khẩu** (kể cả khi bạn đăng nhập Google, ngân hàng, mạng xã hội);
@@ -31,7 +45,8 @@ Worker của mình cho người khác, họ cũng đang đặt toàn bộ dữ l
 Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.000 request/ngày).
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, đặt tên (ví dụ `my-proxy`) → **Deploy**.
 2. Bấm **Edit code**, xoá code mẫu, dán toàn bộ nội dung [`worker/worker.js`](/worker/worker.js) → **Deploy**.
-   Worker này có hỗ trợ WebSocket, giữ nguyên redirect/cookie (cần để đăng nhập hoạt động) và bỏ các header lộ WebView/proxy.
+   Một Worker phục vụ cả hai chế độ. Compat: hỗ trợ WebSocket, giữ nguyên redirect/cookie (cần để đăng nhập hoạt động) và bỏ các header lộ WebView/proxy.
+   Blind: TCP relay ở đường dẫn `/_t`. Có thể đặt `SECRET` ở đầu `worker.js` và nhập cùng giá trị vào app (**Worker secret**) để chỉ mình bạn dùng được relay.
 3. Hostname của bạn có dạng `my-proxy.<tên-tài-khoản>.workers.dev` (xem ở trang Worker → Settings → Domains & Routes).
    Dùng domain riêng cũng được: thêm Custom Domain cho Worker và bật **Encrypted Client Hello** trong SSL/TLS → Edge Certificates.
 4. Kiểm tra ECH có sẵn: `dig HTTPS my-proxy.<tên>.workers.dev` phải có tham số `ech=...`

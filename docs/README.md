@@ -11,9 +11,23 @@
 
 ## gomobile API naming
 Go `Start/Stop/CACertPEM/Probe` -> Kotlin `Engine.start / stop / caCertPEM / probe`.
+`Start(dir, workerHost, forcedIP, port, mode, secret)` takes the mode (`0` = Compat, `1` = Blind) and the optional Blind-mode secret.
 If the names differ, inspect `engine.aar` (`classes.jar`) and adjust accordingly.
 
-## ⚠️ Security warning: don't use someone else's Worker
+## Two modes (Settings → Connection)
+
+| | **Compat** | **Blind** |
+|---|---|---|
+| How it works | The app decrypts HTTPS locally (local CA) and sends each request to the Worker, which fetches the page | The browser's TLS session runs end-to-end with the destination site; the Worker is a raw TCP relay (WebSocket ↔ TCP) |
+| What the Worker owner sees | **Everything**: URLs, content, cookies, passwords | Only the destination `host:port`, timing and traffic volume. Plain `http://` sites are visible in clear |
+| Google sign-in & picky sites | Works better (WebView/proxy headers are scrubbed) | May be blocked (headers can't be modified inside TLS) |
+| Sites behind Cloudflare | Work | **Don't work** (Workers cannot open sockets to Cloudflare-hosted sites; the app shows a 502) |
+| Local CA | Used (trusted inside the app only) | Not used |
+
+Both modes reach the Worker over TLS 1.3 + ECH with a pinned IP, and both fail closed if ECH is unavailable.
+Use **Blind** when you don't fully trust the Worker (including one run by someone else); use **Compat** only with your own Worker.
+
+## ⚠️ Security warning (Compat mode): don't use someone else's Worker
 The engine runs a local MITM proxy (self-signed CA, HTTPS is decrypted inside the app) and then sends **every request in plaintext** to the Worker
 (`https://<worker>/<target url>`). As a result, **the Worker's owner can see and modify everything you do in the browser**:
 - every URL, page content, form, **cookie, session token and password** (including when you sign in to Google, your bank or social networks);
@@ -31,7 +45,8 @@ your own Worker with others, they are putting all of their browsing data in your
 You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day).
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, pick a name (e.g. `my-proxy`) → **Deploy**.
 2. Click **Edit code**, delete the sample code, paste the entire contents of [`worker/worker.js`](/worker/worker.js) → **Deploy**.
-   This Worker supports WebSocket, preserves redirects/cookies (required for sign-in to work) and strips headers that reveal the WebView/proxy.
+   One Worker serves both modes. Compat: supports WebSocket, preserves redirects/cookies (required for sign-in to work) and strips headers that reveal the WebView/proxy.
+   Blind: a TCP relay on `/_t`. Optionally set `SECRET` at the top of `worker.js` and enter the same value in the app (**Worker secret**), so only you can use the relay.
 3. Your hostname looks like `my-proxy.<account-name>.workers.dev` (see the Worker page → Settings → Domains & Routes).
    A custom domain also works: add a Custom Domain to the Worker and enable **Encrypted Client Hello** under SSL/TLS → Edge Certificates.
 4. Check that ECH is available: `dig HTTPS my-proxy.<name>.workers.dev` must contain an `ech=...` parameter
