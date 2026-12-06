@@ -5,6 +5,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"strconv"
@@ -21,6 +23,7 @@ type core struct {
 	workerHost, forcedIP, dohIP string
 	secret                      string
 	mode                        int
+	host                        string
 	ca                          *localCA
 	rt                          *http.Transport
 	ln                          net.Listener
@@ -31,7 +34,34 @@ type core struct {
 
 var cur *core
 
-// Start: dir = the app's private directory; port=0 to pick automatically. Returns the actual port.
+// listenLoopback binds the local proxy to a random 127.x.y.z:port (127.16.0.0/12, ports 1024-65535) and
+// retries with a new random pair while the address is taken. port != 0 pins 127.0.0.1:port instead.
+func listenLoopback(port int) (net.Listener, string, error) {
+	if port != 0 {
+		ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		return ln, "127.0.0.1", err
+	}
+	var lastErr error
+	for i := 0; i < 64; i++ {
+		host := fmt.Sprintf("127.%d.%d.%d", 16+rand.IntN(16), rand.IntN(256), 1+rand.IntN(254))
+		ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(1024+rand.IntN(65536-1024))))
+		if err == nil {
+			return ln, host, nil
+		}
+		lastErr = err
+	}
+	return nil, "", fmt.Errorf("no free loopback address after 64 tries: %w", lastErr)
+}
+
+// ProxyHost: the loopback IP the proxy listens on (pair it with the port returned by Start).
+func ProxyHost() string {
+	if cur == nil {
+		return "127.0.0.1"
+	}
+	return cur.host
+}
+
+// Start: dir = the app's private directory; port=0 to pick a random 127.16.0.0/12 address and port (see ProxyHost). Returns the actual port.
 // mode: 0 = Compat (MITM rewrite), 1 = Blind (end-to-end TLS through a TCP-relay Worker).
 // secret: optional shared key sent to the Worker in Blind mode (empty = none).
 func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int, error) {
@@ -56,11 +86,11 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 			return e.dialWorker(ctx, []string{"h2", "http/1.1"})
 		},
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	ln, host, err := listenLoopback(port)
 	if err != nil {
 		return 0, err
 	}
-	e.ln = ln
+	e.ln, e.host = ln, host
 	cur = e
 	go func() {
 		for {

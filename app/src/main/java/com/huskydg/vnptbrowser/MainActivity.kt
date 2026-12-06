@@ -117,6 +117,7 @@ class MainActivity : AppCompatActivity() {
     private var cur: Tab? = null
     private var ready = false
     private var proxyPort = 0
+    private var proxyHost = "127.0.0.1"
     @Volatile private var caCert: X509Certificate? = null
 
     private var settingUrl = false
@@ -831,7 +832,7 @@ class MainActivity : AppCompatActivity() {
         val cr = Regex("Chrome/([\\d.]+)").find(WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)
         val msg = "Engine: " + (if (cr != null) "Chromium $cr" else getString(R.string.engine_unknown)) +
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
-            "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: 127.0.0.1:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
+            "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
             getString(R.string.engine_info_hint)
         MaterialAlertDialogBuilder(this).setTitle("Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
@@ -863,13 +864,14 @@ class MainActivity : AppCompatActivity() {
                 // Blind mode has no local CA: the WebView validates the real site certificates itself
                 caCert = if (mode == 0) parseCa(Engine.caCertPEM()) else null
                 proxyPort = port
+                proxyHost = Engine.proxyHost()
                 val err = Engine.probe()
                 runOnUiThread {
                     if (err.isNotEmpty()) { setStatus(2); showError(err); return@runOnUiThread }
                     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
                         setStatus(2); showError(getString(R.string.err_proxy_override)); return@runOnUiThread
                     }
-                    val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // no DIRECT rule: fail-closed
+                    val cfg = ProxyConfig.Builder().addProxyRule("$proxyHost:$port").build() // no DIRECT rule: fail-closed
                     ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                         setStatus(1); ready = true
                         if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
@@ -910,7 +912,7 @@ class MainActivity : AppCompatActivity() {
         toast(getString(R.string.dl_started, name))
         Executors.newSingleThreadExecutor().execute {
             try {
-                val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))) as HttpURLConnection
+                val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))) as HttpURLConnection
                 if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
                 ua?.let { conn.setRequestProperty("User-Agent", it) }
                 CookieManager.getInstance().getCookie(u)?.let { conn.setRequestProperty("Cookie", it) }
