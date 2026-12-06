@@ -32,6 +32,9 @@ type core struct {
 	rt                          *http.Transport
 	ln                          net.Listener
 	mu                          sync.Mutex
+	vpnMu                       sync.Mutex // VPN Mode SOCKS5 inbound (socks.go)
+	vpnLn                       net.Listener
+	vpnURI                      string
 	ech                         []byte
 	echExp                      time.Time
 }
@@ -122,6 +125,7 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 
 func Stop() {
 	if cur != nil {
+		cur.stopVPN()
 		cur.ln.Close()
 		cur.rt.CloseIdleConnections()
 		cur.dt.CloseIdleConnections()

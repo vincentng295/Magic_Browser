@@ -78,4 +78,17 @@
     <string name="refresh">Refresh</string>
     <string name="conn_test_title">Connection test</string>
     <string name="conn_test_running">Running test…</string>
+    <string name="menu_vpn">VPN Mode</string>
+    <string name="label_vpn">VPN Mode (Magic V2Ray)</string>
+    <string name="vpn_auth_on">SOCKS5 password: on</string>
+    <string name="vpn_auth_off">off</string>
+    <string name="vpn_info">VPN Mode (Blind only) opens a SOCKS5 inbound on a random 127.x.y.z:port and asks Magic V2Ray to send the whole device through it, with Hijack DNS + FakeDNS and sniffing on. Websites behind Cloudflare go directly to the Forced IP; everything else goes through the Worker. TCP only (no UDP/QUIC). Turn the password off only if your Magic V2Ray rejects socks:// credentials.</string>
+    <string name="vpn_needs_blind">VPN Mode needs Blind mode (Settings → Connection)</string>
+    <string name="vpn_needs_mv2r">Install Magic V2Ray to use VPN Mode</string>
+    <string name="vpn_engine_not_ready">The engine is not ready yet</string>
+    <string name="vpn_confirm">Confirm the session in Magic V2Ray</string>
+    <string name="vpn_off">VPN Mode off</string>
+    <string name="vpn_notif_title">VPN Mode</string>
+    <string name="vpn_notif_text">The device goes through Serverless Browser (Magic V2Ray)</string>
+    <string name="vpn_notif_stop">Stop</string>
 </resources>

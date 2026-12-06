@@ -93,6 +93,11 @@ class MainActivity : AppCompatActivity() {
         WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
     }
 
+    companion object {
+        const val ACTION_STOP_VPN = "com.huskydg.vnptbrowser.action.STOP_VPN"
+        @Volatile var alive = false // VpnModeService stops the engine itself when VPN Mode ends after the Activity is gone
+    }
+
     private lateinit var store: Store
     private lateinit var pal: Palette
     private lateinit var urlPill: LinearLayout
@@ -227,7 +232,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(rootFrame)
 
         recolor()
-        startEngine()
+        alive = true
+        startEngine(reuse = Engine.vpnActive())
+        if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
     }
 
     private fun ripple(): Drawable? {
@@ -695,6 +702,7 @@ class MainActivity : AppCompatActivity() {
         m.menu.add(0, 9, 0, getString(R.string.menu_clear_data))
         m.menu.add(0, 12, 0, getString(R.string.menu_traffic_log))
         m.menu.add(0, 13, 0, getString(R.string.menu_conn_test))
+        m.menu.add(0, 14, 0, getString(R.string.menu_vpn)).apply { isCheckable = true; isChecked = Engine.vpnActive() }
         m.menu.add(0, 10, 0, getString(R.string.menu_engine_info))
         m.setOnMenuItemClickListener {
             when (it.itemId) {
@@ -713,6 +721,7 @@ class MainActivity : AppCompatActivity() {
                 10 -> showEngineInfo()
                 12 -> showTrafficLog()
                 13 -> showConnTest()
+                14 -> toggleVpn()
             }
             true
         }
@@ -786,6 +795,9 @@ class MainActivity : AppCompatActivity() {
         val worker = field("Worker hostname", store.workerHost)
         val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
         val secret = field(getString(R.string.field_secret), store.workerSecret)
+        label(getString(R.string.label_vpn))
+        val vpnAuthSp = segmented(listOf(getString(R.string.vpn_auth_on), getString(R.string.vpn_auth_off)), if (store.vpnAuth) 0 else 1)
+        TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { box.addView(it) }
 
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.settings)).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(getString(R.string.save)) { _, _ ->
@@ -795,6 +807,7 @@ class MainActivity : AppCompatActivity() {
                 store.forcedIp = ip.text.toString().trim()
                 store.mode = modeSp.index()
                 store.workerSecret = secret.text.toString().trim()
+                store.vpnAuth = vpnAuthSp.index() == 0
                 store.home = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
                 store.searchEngine = engineSp.index()
                 store.textZoom = zoom.value.toInt()
@@ -803,7 +816,7 @@ class MainActivity : AppCompatActivity() {
                 store.darkMode = dark
                 if (darkChanged) applyNightMode()
                 recolor()
-                if (changed) startEngine()
+                if (changed) startEngine()  // also ends VPN Mode: the SOCKS5 inbound belongs to the engine
             }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
@@ -862,15 +875,50 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(getString(R.string.deny)) { _, _ -> cb(false) }.show()
     }
 
+    // ============================== VPN Mode (Magic V2Ray) ==============================
+    /** Menu -> VPN Mode: opens the SOCKS5 inbound (Blind mode) and asks Magic V2Ray to route the whole device through it. */
+    private fun toggleVpn() {
+        if (Engine.vpnActive()) { stopVpn(true); toast(getString(R.string.vpn_off)); return }
+        if (store.mode != 1) { toast(getString(R.string.vpn_needs_blind)); return }
+        if (!ready) { toast(getString(R.string.vpn_engine_not_ready)); return }
+        if (!MagicV2Ray.installed(this)) { toast(getString(R.string.vpn_needs_mv2r)); return }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            permCb = null; permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) // only for the notification; VPN Mode goes on either way
+        }
+        val auth = store.vpnAuth
+        Executors.newSingleThreadExecutor().execute {
+            try {
+                val uri = Engine.startVPN(auth)
+                runOnUiThread {
+                    startForegroundService(Intent(this, VpnModeService::class.java))
+                    if (!MagicV2Ray.connect(this, uri, getString(R.string.app_name), MagicV2Ray.VPN_OVERRIDES)) {
+                        stopVpn(false); toast(getString(R.string.vpn_needs_mv2r)); return@runOnUiThread
+                    }
+                    toast(getString(R.string.vpn_confirm))
+                }
+            } catch (e: Exception) { runOnUiThread { toast(e.message ?: getString(R.string.err_generic)) } }
+        }
+    }
+
+    /** Ends VPN Mode on our side; [disconnect] also ends the Magic V2Ray session (not needed when it ended it itself). */
+    private fun stopVpn(disconnect: Boolean) {
+        try { Engine.stopVPN() } catch (_: Throwable) {}
+        stopService(Intent(this, VpnModeService::class.java))
+        if (disconnect) MagicV2Ray.disconnect(this)
+    }
+
     // ============================== Engine ==============================
-    private fun startEngine() {
+    private fun startEngine(reuse: Boolean = false) {
+        if (!reuse && Engine.vpnActive()) stopVpn(true) // restarting the engine closes the SOCKS5 inbound
         ready = false
         setStatus(0)
         val worker = store.workerHost; val ip = store.forcedIp
         val mode = store.mode; val secret = store.workerSecret
         Executors.newSingleThreadExecutor().execute {
             try {
-                val port = Engine.start(filesDir.absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
+                // VPN Mode keeps the engine running while the Activity is gone: attach to it instead of restarting it
+                val existing = if (reuse) Engine.proxyPort().toInt() else 0
+                val port = if (existing != 0) existing else Engine.start(filesDir.absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
                 // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Cloudflare-hosted sites
                 caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for Cloudflare-hosted sites (served directly)
                 proxyPort = port
@@ -967,6 +1015,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
         intent.dataString?.let { go(it) }
     }
 
@@ -983,8 +1032,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        alive = false
         tabs.forEach { it.web.destroy() }
-        Engine.stop()
+        if (!Engine.vpnActive()) Engine.stop() // VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
         super.onDestroy()
     }
 }

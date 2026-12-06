@@ -24,6 +24,10 @@ class Store(ctx: Context) {
     var workerSecret: String
         get() = sp.getString("secret", "")!!
         set(v) = sp.edit().putString("secret", v).apply()
+    /** VPN Mode: require a random user/password on the SOCKS5 inbound (turn off if Magic V2Ray rejects socks:// credentials) */
+    var vpnAuth: Boolean
+        get() = sp.getBoolean("vpnAuth", true)
+        set(v) = sp.edit().putBoolean("vpnAuth", v).apply()
     var home: String
         get() = sp.getString("home", HOME_DEFAULT)!!.let { if (it == "https://example.com") HOME_DEFAULT else it }
         set(v) = sp.edit().putString("home", v).apply()

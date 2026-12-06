@@ -78,4 +78,17 @@
     <string name="refresh">Làm mới</string>
     <string name="conn_test_title">Kiểm tra kết nối</string>
     <string name="conn_test_running">Đang kiểm tra…</string>
+    <string name="menu_vpn">Chế độ VPN</string>
+    <string name="label_vpn">Chế độ VPN (Magic V2Ray)</string>
+    <string name="vpn_auth_on">Mật khẩu SOCKS5: bật</string>
+    <string name="vpn_auth_off">tắt</string>
+    <string name="vpn_info">Chế độ VPN (chỉ Blind) mở SOCKS5 ở 127.x.y.z:port ngẫu nhiên và nhờ Magic V2Ray đưa cả thiết bị qua đó, bật Hijack DNS + FakeDNS và sniffing. Web nằm sau Cloudflare đi thẳng tới Forced IP; còn lại đi qua Worker. Chỉ TCP (không UDP/QUIC). Chỉ tắt mật khẩu nếu Magic V2Ray từ chối thông tin đăng nhập trong socks://.</string>
+    <string name="vpn_needs_blind">Chế độ VPN cần chế độ Blind (Cài đặt → Kết nối)</string>
+    <string name="vpn_needs_mv2r">Hãy cài Magic V2Ray để dùng Chế độ VPN</string>
+    <string name="vpn_engine_not_ready">Engine chưa sẵn sàng</string>
+    <string name="vpn_confirm">Hãy xác nhận phiên trong Magic V2Ray</string>
+    <string name="vpn_off">Đã tắt chế độ VPN</string>
+    <string name="vpn_notif_title">Chế độ VPN</string>
+    <string name="vpn_notif_text">Thiết bị đang đi qua Serverless Browser (Magic V2Ray)</string>
+    <string name="vpn_notif_stop">Dừng</string>
 </resources>

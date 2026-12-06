@@ -104,3 +104,16 @@ bookmark ★, lịch sử, quản lý tải xuống (đi qua engine), tìm trong
 kéo để làm mới, cuộn ẩn thanh, video toàn màn hình, quyền camera/micro/vị trí, upload file,
 Autofill của Android, chế độ sáng/tối, cỡ chữ, chọn công cụ tìm kiếm, cài đặt Worker/IP/trang chủ.
 Chưa có: tab ẩn danh (WebView nhiều profile có thể không áp dụng proxy -> rò rỉ), extension, đồng bộ, tải blob:.
+
+## Chế độ VPN (Magic V2Ray, chỉ Blind)
+
+Menu → **Chế độ VPN** đưa cả thiết bị qua engine, dùng [Magic V2Ray](https://github.com/vincentng295/Magic_V2Ray) làm VPN:
+
+1. Engine mở **SOCKS5 inbound** ở `127.x.y.z:port` ngẫu nhiên (`engine/socks.go`). Mặc định cần user/mật khẩu ngẫu nhiên; Cài đặt → *Chế độ VPN (Magic V2Ray)* cho phép tắt nếu Magic V2Ray từ chối thông tin đăng nhập trong `socks://`.
+2. App gửi một `CONNECT` tới Magic V2Ray với `uri=socks://…` và `overrides = {"traffic":{"hijackDns":true,"fakeDnsLocal":true,"sniffing":true,"routeOnly":false}}`, kèm `exclude=<app này>` để lưu lượng của engine không bị vòng lại vào VPN. Bạn xác nhận phiên trong Magic V2Ray.
+3. FakeDNS + sniffing (route-only tắt) giúp Magic V2Ray đưa cho SOCKS5 inbound **tên miền thật**, từ đó chọn đường:
+   - web nằm sau Cloudflare (A/AAAA thuộc dải Cloudflare, cổng web của Cloudflare) → TCP thô **đi thẳng tới Forced IP** ("IP tĩnh" trong Cài đặt);
+   - còn lại → **Worker** (relay TCP thô).
+4. Foreground service giữ engine sống khi trình duyệt ở nền. Tắt chế độ VPN từ menu, từ thông báo, hoặc khi Magic V2Ray ngắt kết nối.
+
+Giới hạn: chỉ TCP (UDP/QUIC bị từ chối, app tự chuyển sang TCP). App khác tự làm TLS nên engine không thêm ECH được: ở đường Cloudflare trực tiếp, tên site (SNI) lộ với nhà mạng trừ khi chính app dùng ECH. Địa chỉ riêng tư, loopback, link-local bị từ chối.

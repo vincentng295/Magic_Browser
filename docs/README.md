@@ -76,6 +76,19 @@ New Tab page) takes its colors from the wallpaper; Android < 12 uses a fallback 
 The launcher icon has a monochrome layer, so it supports Android 13+ themed icons. Default homepage: https://duckduckgo.com/
 (change it in Settings or `Store.HOME_DEFAULT`).
 
+## VPN Mode (Magic V2Ray, Blind only)
+
+Menu → **VPN Mode** sends the whole device through the engine, using [Magic V2Ray](https://github.com/vincentng295/Magic_V2Ray) as the VPN:
+
+1. The engine opens a **SOCKS5 inbound** on a random `127.x.y.z:port` (`engine/socks.go`). By default it needs a random user/password; Settings → *VPN Mode (Magic V2Ray)* turns that off for a Magic V2Ray that rejects `socks://` credentials.
+2. The app sends one `CONNECT` to Magic V2Ray with `uri=socks://…` and `overrides = {"traffic":{"hijackDns":true,"fakeDnsLocal":true,"sniffing":true,"routeOnly":false}}`, and `exclude=<this app>` so the engine's own traffic does not loop back into the VPN. You confirm the session in Magic V2Ray.
+3. FakeDNS + sniffing (route-only off) make Magic V2Ray hand the SOCKS5 inbound the real **domain name**, which decides the route:
+   - site behind Cloudflare (A/AAAA in Cloudflare ranges, on a Cloudflare web port) → raw TCP **directly to the Forced IP** (the "static IP" in Settings);
+   - everything else → the **Worker** (raw TCP relay).
+4. A foreground service keeps the engine alive while the browser is in the background. VPN Mode ends from the menu, the notification, or when Magic V2Ray disconnects.
+
+Limits: TCP only (UDP/QUIC is refused, apps fall back to TCP). Other apps do their own TLS, so the engine cannot add ECH for them: on the direct Cloudflare path the site name (SNI) is visible to your network unless the app itself uses ECH. Private, loopback and link-local addresses are refused.
+
 ## Diagnostics & error codes
 - Menu → **Connection test** walks the path step by step (ECH config → TLS+ECH to the Worker → `/_health` → tunnel → TLS through the tunnel). The first ✗ is where it breaks. A `/_health` failure means the old `worker.js` is still deployed.
 - Menu → **Traffic log** shows one line per connection (host, result, bytes, time-to-first-byte; `<- destination sent nothing` marks a tunnel that opened but never answered). It lives in memory only, never stores query strings, and is cleared on restart or with **Clear all**.
