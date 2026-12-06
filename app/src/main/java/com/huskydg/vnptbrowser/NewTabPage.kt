@@ -1,8 +1,8 @@
 package com.huskydg.vnptbrowser
 
 /**
- * Trang "Tab mới" cục bộ theo Material You: màu lấy từ Palette (Monet), ô tìm kiếm của công cụ đang chọn
- * (mặc định DuckDuckGo) + lối tắt (bookmark rồi tới trang gần đây).
+ * Local "New Tab" page in Material You style: colors come from Palette (Monet), search box of the selected engine
+ * (DuckDuckGo by default) + shortcuts (bookmarks first, then recent pages).
  */
 object NewTabPage {
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

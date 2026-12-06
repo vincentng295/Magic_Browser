@@ -25,7 +25,7 @@ func stripHop(h http.Header) {
 	}
 }
 
-// scrub: bỏ dấu hiệu "Android WebView" (Google chặn đăng nhập từ WebView nhúng).
+// scrub: removes "Android WebView" fingerprints (Google blocks sign-in from embedded WebViews).
 func scrub(h http.Header) {
 	h.Del("X-Requested-With")
 	h.Del("Sec-Ch-Ua")
@@ -46,7 +46,7 @@ func (e *core) serveClient(c net.Conn) {
 		}
 		c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 		tc := tls.Server(c, &tls.Config{
-			NextProtos:     []string{"http/1.1"}, // phía trình duyệt: h1 để hijack WebSocket dễ
+			NextProtos:     []string{"http/1.1"}, // browser side: h1 so WebSocket hijacking is easy
 			GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
 				n := h.ServerName
 				if n == "" {
@@ -62,7 +62,7 @@ func (e *core) serveClient(c net.Conn) {
 		e.serveHTTP(tc, "https", req.Host)
 		return
 	}
-	// HTTP thường (proxy với absolute-URI): đưa qua cùng handler
+	// Plain HTTP (proxy with absolute-URI): goes through the same handler
 	e.serveHTTP(&prefixConn{Conn: c, r: io.MultiReader(reqBytes(req), br)}, "http", req.Host)
 }
 
@@ -112,7 +112,7 @@ func (e *core) serveHTTP(c net.Conn, scheme, hostport string) {
 	srv.Serve(ln)
 }
 
-// forward: viết lại URL ở tầng transport. Trình duyệt chỉ thấy example.com.
+// forward: rewrites the URL at the transport layer. The browser only sees example.com.
 func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport string) {
 	host := r.Host
 	if host == "" {
@@ -148,11 +148,11 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	}
 	defer resp.Body.Close()
 	stripHop(resp.Header)
-	for k, v := range resp.Header { // Location, Set-Cookie... giữ nguyên
+	for k, v := range resp.Header { // Location, Set-Cookie... kept as is
 		w.Header()[k] = v
 	}
-	// Phản hồi không khai báo cache: WebView có thể tự cache theo heuristic và trả dữ liệu cũ cho
-	// fetch/XHR của SPA. no-cache = vẫn cache nhưng luôn kiểm tra lại (ETag/Last-Modified -> 304 nhẹ).
+	// Responses that declare no caching: WebView may cache heuristically and return stale data to
+	// SPA fetch/XHR calls. no-cache = still cached but always revalidated (ETag/Last-Modified -> cheap 304).
 	if w.Header().Get("Cache-Control") == "" && w.Header().Get("Expires") == "" {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
@@ -181,13 +181,13 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 		http.Error(w, "no hijack", 500)
 		return
 	}
-	up, err := e.dialWorker(r.Context(), []string{"http/1.1"}) // WebSocket cần h1
+	up, err := e.dialWorker(r.Context(), []string{"http/1.1"}) // WebSocket needs h1
 	if err != nil {
 		http.Error(w, e.pageErr(r.Host, err), 502)
 		return
 	}
 	out, _ := http.NewRequest(r.Method, upURL, nil)
-	out.Header = r.Header.Clone() // giữ Upgrade, Connection, Sec-WebSocket-*, Origin
+	out.Header = r.Header.Clone() // keep Upgrade, Connection, Sec-WebSocket-*, Origin
 	scrub(out.Header)
 	out.Host = e.workerHost
 	if err := out.Write(up); err != nil {
@@ -207,7 +207,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 		up.Close()
 		return
 	}
-	resp.Write(cbuf) // 101 Switching Protocols (hoặc lỗi)
+	resp.Write(cbuf) // 101 Switching Protocols (or an error)
 	cbuf.Flush()
 	if resp.StatusCode != 101 {
 		cc.Close()
@@ -220,7 +220,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 }
 
 func (e *core) pageErr(host string, err error) string {
-	// Không lộ URL Worker trong trang lỗi
+	// Don't leak the Worker URL in the error page
 	m := strings.ReplaceAll(err.Error(), e.workerHost, "VNPT Serverless")
 	return "VNPT Serverless Browser: không thể tải " + host + "\n" + m
 }

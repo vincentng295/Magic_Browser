@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Lấy ECHConfigList từ HTTPS RR (type 65) qua DoH dns.cloudflare.com, kết nối tới CÙNG IP ép cố định với Worker.
+// Fetches the ECHConfigList from the HTTPS RR (type 65) via DoH at dns.cloudflare.com, connecting to the SAME forced IP as the Worker.
 func (e *core) fetchECH(ctx context.Context) ([]byte, time.Duration, error) {
 	q := buildDNSQuery(e.workerHost, 65)
 	tr := &http.Transport{
@@ -93,8 +93,8 @@ func parseHTTPSRR(m []byte) ([]byte, time.Duration, error) {
 		if typ != 65 || len(rd) < 3 {
 			continue
 		}
-		q := 2 // bỏ priority
-		for q < len(rd) && rd[q] != 0 { // target name (không nén)
+		q := 2 // skip priority
+		for q < len(rd) && rd[q] != 0 { // target name (uncompressed)
 			q += 1 + int(rd[q])
 		}
 		q++
@@ -133,7 +133,7 @@ func (e *core) echConfig(ctx context.Context) ([]byte, error) {
 	return cfg, nil
 }
 
-// dialWorker: TCP thẳng tới forcedIP:443, TLS1.3 + ECH bắt buộc. KHÔNG fallback ClientHello thường.
+// dialWorker: TCP straight to forcedIP:443, TLS 1.3 + ECH mandatory. NO fallback to a plain ClientHello.
 func (e *core) dialWorker(ctx context.Context, protos []string) (*tls.Conn, error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		cfg, err := e.echConfig(ctx)

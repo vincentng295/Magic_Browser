@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Không cần CA người dùng: app tự chấp nhận cert do CA cục bộ ký (onReceivedSslError) -->
+<!-- No user CA needed: the app itself accepts certs signed by the local CA (onReceivedSslError) -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

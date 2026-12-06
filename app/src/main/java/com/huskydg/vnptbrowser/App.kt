@@ -6,7 +6,7 @@ import com.google.android.material.color.DynamicColors
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        // Material You / Monet: lấy màu từ hình nền (Android 12+); thấp hơn dùng bảng màu trong themes.xml
+        // Material You / Monet: takes colors from the wallpaper (Android 12+); lower versions use the palette in themes.xml
         DynamicColors.applyToActivitiesIfAvailable(this)
     }
 }

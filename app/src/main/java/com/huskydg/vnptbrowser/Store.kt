@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 data class Entry(val title: String, val url: String)
 
-/** Lưu cài đặt, bookmark, lịch sử trong SharedPreferences của app. */
+/** Stores settings, bookmarks and history in the app's SharedPreferences. */
 class Store(ctx: Context) {
     private val sp = ctx.getSharedPreferences("vnpt", Context.MODE_PRIVATE)
 
@@ -26,7 +26,7 @@ class Store(ctx: Context) {
     var searchEngine: Int
         get() = sp.getInt("search", 0)
         set(v) = sp.edit().putInt("search", v).apply()
-    /** 0 = theo hệ thống, 1 = sáng, 2 = tối */
+    /** 0 = follow system, 1 = light, 2 = dark */
     var darkMode: Int
         get() = sp.getInt("dark", 0)
         set(v) = sp.edit().putInt("dark", v).apply()
@@ -51,7 +51,7 @@ class Store(ctx: Context) {
 
     fun isBookmarked(url: String) = bookmarks().any { it.url == url }
 
-    /** @return true nếu vừa thêm, false nếu vừa bỏ. */
+    /** @return true if just added, false if just removed. */
     fun toggleBookmark(title: String, url: String): Boolean {
         val l = bookmarks()
         val i = l.indexOfFirst { it.url == url }

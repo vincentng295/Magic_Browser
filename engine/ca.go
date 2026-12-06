@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// CA cục bộ: sinh một lần, lưu trong thư mục riêng của app, ký cert leaf theo host.
+// Local CA: generated once, stored in the app's private directory, signs per-host leaf certs.
 type localCA struct {
 	cert    *x509.Certificate
 	key     *ecdsa.PrivateKey

@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private val BLUE = Color.parseColor("#0055A5")
-    // Cấu hình mặc định (nên đưa vào Settings)
+    // Default configuration (should be moved into Settings)
     private val workerHost = "http-proxy.thevi917.workers.dev"
     private val forcedIp = "172.67.168.158"
 
@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         }
         web.webViewClient = object : WebViewClient() {
-            // URL hiển thị luôn là URL thật (example.com) vì WebView không biết Worker
+            // The displayed URL is always the real URL (example.com) because WebView doesn't know about the Worker
             override fun onPageStarted(v: WebView, u: String, f: android.graphics.Bitmap?) { url.setText(u) }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
                     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
                         status.text = "⚠"; showError("WebView không hỗ trợ PROXY_OVERRIDE"); return@runOnUiThread
                     }
-                    val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // không có DIRECT: fail-closed
+                    val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // no DIRECT rule: fail-closed
                     ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                         status.text = "🔒 ECH"; ready = true
                         intent?.dataString?.let { go(it) } ?: go("https://example.com")
@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Thử lại") { _, _ -> startEngine() }.show()
     }
 
-    // ---- Cài CA ----
+    // ---- Install CA ----
     private fun caInstalled(pem: String): Boolean = try {
         val cert = CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(pem.toByteArray()))
         val ks = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
@@ -142,7 +142,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Sau khi cài CA xong quay lại app, tải lại
+        // After installing the CA and returning to the app, reload
         if (ready && web.url == null) go("https://example.com")
     }
 

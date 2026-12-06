@@ -1,9 +1,9 @@
-// Cloudflare Worker: https://<worker>/https://example.com/path?q=1  ->  proxy tới URL đích (có WebSocket)
+// Cloudflare Worker: https://<worker>/https://example.com/path?q=1  ->  proxies to the target URL (WebSocket supported)
 addEventListener('fetch', event => {
   event.respondWith(handleRequest(event.request))
 })
 
-// Header lộ "WebView" / dấu vết proxy: Google dùng chúng để chặn đăng nhập
+// Headers that reveal "WebView" / proxy traces: Google uses them to block sign-in
 const DROP_HEADERS = [
   'x-original-host', 'x-requested-with', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip',
   'sec-ch-ua', 'sec-ch-ua-full-version-list',
@@ -12,7 +12,7 @@ const DROP_HEADERS = [
 async function handleRequest(request) {
   const url = new URL(request.url)
 
-  // /https://example.com/ -> https://example.com/ ; sửa trường hợp bị gộp "//" thành "/"
+  // /https://example.com/ -> https://example.com/ ; fixes the case where "//" got collapsed into "/"
   let targetUrl = (url.pathname.substring(1) + url.search).replace(/^(https?:)\/(?!\/)/, '$1//')
   if (!/^https?:\/\//.test(targetUrl)) {
     return new Response('Missing url', { status: 400 })
@@ -21,14 +21,14 @@ async function handleRequest(request) {
   const headers = new Headers(request.headers)
   for (const h of DROP_HEADERS) headers.delete(h)
 
-  // ---- WebSocket: fetch() tới URL đích với Upgrade, trả thẳng response 101 (có .webSocket) ----
+  // ---- WebSocket: fetch() the target URL with Upgrade, return the 101 response directly (it has .webSocket) ----
   if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
     return fetch(targetUrl, { method: 'GET', headers })
   }
 
-  // ---- HTTP thường ----
-  // redirect: 'manual' RẤT QUAN TRỌNG: trả nguyên 3xx + Location + Set-Cookie cho trình duyệt tự đi tiếp.
-  // Nếu để 'follow', cookie của các bước chuyển hướng bị mất -> đăng nhập Google (nhiều redirect) hỏng.
+  // ---- Plain HTTP ----
+  // redirect: 'manual' is VERY IMPORTANT: return the 3xx + Location + Set-Cookie untouched so the browser follows on its own.
+  // With 'follow', cookies set during redirect hops are lost -> Google sign-in (many redirects) breaks.
   const upstream = await fetch(targetUrl, {
     method: request.method,
     headers,
@@ -36,6 +36,6 @@ async function handleRequest(request) {
     redirect: 'manual',
   })
 
-  // Tạo response mới (header sửa được); giữ nguyên nhiều Set-Cookie
+  // Create a new response (headers are mutable); keep multiple Set-Cookie headers intact
   return new Response(upstream.body, upstream)
 }

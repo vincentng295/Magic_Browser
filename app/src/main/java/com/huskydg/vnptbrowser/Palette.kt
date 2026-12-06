@@ -5,7 +5,7 @@ import android.graphics.Color
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.R as MR
 
-/** Bảng màu Material 3 đã resolve từ theme hiện tại của Activity (có Monet nếu thiết bị hỗ trợ). */
+/** Material 3 palette resolved from the Activity's current theme (with Monet if the device supports it). */
 class Palette(private val ctx: Context) {
     private fun c(attr: Int, fb: Int): Int = MaterialColors.getColor(ctx, attr, fb)
 

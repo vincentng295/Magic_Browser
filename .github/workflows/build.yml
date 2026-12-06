@@ -45,7 +45,7 @@ jobs:
           umask 077
           printf '%s\n' "$MV2R_KEYSTORE_ENV" > MV2R_KEYSTORE.env
 
-          # Parse KEY=VALUE (không dùng `source`, tránh lỗi với ký tự đặc biệt trong mật khẩu)
+          # Parse KEY=VALUE (don't use `source`, to avoid errors with special characters in passwords)
           get() { grep -E "^$1=" MV2R_KEYSTORE.env | head -n1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//'; }
           KEY_PASSWORD="$(get MV_KEY_PASSWORD)"
           KEYSTORE_PASSWORD="$(get MV_KEYSTORE_PASSWORD)"
@@ -77,7 +77,7 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
           go install golang.org/x/mobile/cmd/gomobile@latest
           go install golang.org/x/mobile/cmd/gobind@latest
-          # gomobile mới yêu cầu x/mobile nằm trong module (tool directive)
+          # newer gomobile requires x/mobile to be in the module (tool directive)
           go get -tool golang.org/x/mobile/cmd/gobind
           go get golang.org/x/mobile/bind
           go mod tidy

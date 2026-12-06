@@ -1,4 +1,4 @@
-// Package engine: local MITM proxy, chuyển mọi request qua Cloudflare Worker bằng TLS1.3+ECH, IP ép cố định.
+// Package engine: local MITM proxy that routes every request through a Cloudflare Worker over TLS 1.3 + ECH, with a forced (pinned) IP.
 // Build: gomobile bind -target=android -androidapi 24 -o engine.aar .
 package engine
 
@@ -24,14 +24,14 @@ type core struct {
 
 var cur *core
 
-// Start: dir = thư mục riêng của app; port=0 để tự chọn. Trả về port thực.
+// Start: dir = the app's private directory; port=0 to pick automatically. Returns the actual port.
 func Start(dir, workerHost, forcedIP string, port int) (int, error) {
 	Stop()
 	ca, err := loadOrCreateCA(dir)
 	if err != nil {
 		return 0, err
 	}
-	// DoH dùng chung IP với Worker, không lộ thêm IP nào khác
+	// DoH shares the Worker's IP, so no additional IP is exposed
 	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: forcedIP, ca: ca}
 	e.rt = &http.Transport{
 		ForceAttemptHTTP2:   true,
@@ -67,7 +67,7 @@ func Stop() {
 	}
 }
 
-// CACertPEM: để người dùng cài vào Android.
+// CACertPEM: for the user to install into Android.
 func CACertPEM() string {
 	if cur == nil {
 		return ""
@@ -75,7 +75,7 @@ func CACertPEM() string {
 	return string(cur.ca.certPEM)
 }
 
-// Probe: thử handshake ECH. "" = ECH active; khác rỗng = lỗi (UI hiện ⚠ và chặn).
+// Probe: tries an ECH handshake. "" = ECH active; non-empty = error (UI shows ⚠ and blocks).
 func Probe() string {
 	if cur == nil {
 		return errors.New("engine not started").Error()

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3 + Dynamic Color (Monet): trên Android 12+ App.kt phủ màu từ hình nền, dưới 12 dùng bảng màu dự phòng -->
+    <!-- Material 3 + Dynamic Color (Monet): on Android 12+ App.kt overlays colors from the wallpaper, below 12 the fallback palette is used -->
     <style name="Theme.VnptBrowser" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/md_primary</item>
         <item name="colorOnPrimary">@color/md_on_primary</item>

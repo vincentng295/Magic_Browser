@@ -74,7 +74,7 @@ class Tab(val web: WebView) {
     var title = ""
     var url = ""
     var thumb: Bitmap? = null
-    var ntp = false // đang hiện trang Tab mới cục bộ (cần dựng lại khi đổi màu)
+    var ntp = false // local New Tab page is showing (must be rebuilt when colors change)
 }
 
 private class Sug(val icon: Int, val title: String, val sub: String?, val target: String)
@@ -82,13 +82,13 @@ private class Sug(val icon: Int, val title: String, val sub: String?, val target
 class Dl(val name: String) {
     @Volatile var done = 0L
     @Volatile var total = -1L
-    @Volatile var state = 0 // 0 đang tải, 1 xong, 2 lỗi
+    @Volatile var state = 0 // 0 loading, 1 done, 2 error
 }
 
 class MainActivity : AppCompatActivity() {
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-    // UA di động như Chrome thường: bỏ "; wv" và "Version/x.y" để Google không coi là WebView nhúng
+    // Mobile UA like regular Chrome: drop "; wv" and "Version/x.y" so Google doesn't treat it as an embedded WebView
     private val mobileUa by lazy {
         WebSettings.getDefaultUserAgent(this).replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
     }
@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
     private var suggestTargets: List<String> = emptyList()
     private var scrollAccum = 0
     private var barsHidden = false
-    private var barsLockUntil = 0L // sau khi ẩn/hiện thanh, bỏ qua sự kiện cuộn do WebView đổi kích thước
+    private var barsLockUntil = 0L // after hiding/showing the bars, ignore scroll events caused by WebView resizing
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -150,7 +150,7 @@ class MainActivity : AppCompatActivity() {
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // --- Thanh trên: [nhà] [ (trạng thái) địa chỉ (tải lại) ] ---
+        // --- Top bar: [home] [ (status) address (reload) ] ---
         status = ImageView(this).apply {
             setPadding(dp(14), dp(12), dp(6), dp(12)); contentDescription = "Trạng thái engine"
             setOnClickListener { showEngineInfo() }
@@ -184,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         findBar.addView(iconBtn(R.drawable.ic_arrow_down, "Kết quả sau") { cur?.web?.findNext(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
         findBar.addView(iconBtn(R.drawable.ic_close, "Đóng") { closeFind() }, LinearLayout.LayoutParams(dp(48), dp(48)))
 
-        // Danh sách gợi ý (bookmark + lịch sử cục bộ, không gọi mạng ngoài engine)
+        // Suggestion list (local bookmarks + history, no network calls outside the engine)
         suggestList = ListView(this).apply { visibility = View.GONE; divider = null }
         suggestList.setOnItemClickListener { _, _, i, _ -> go(suggestTargets[i]) }
 
@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
             setOnRefreshListener { cur?.web?.reload() }
         }
 
-        // --- Thanh dưới ---
+        // --- Bottom bar ---
         bottomBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         starBtn = iconBtn(R.drawable.ic_star_border, "Bookmark") { toggleBookmark() }
         tabBtn = TextView(this).apply {
@@ -241,7 +241,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun shape(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    /** 0 = đang khởi động, 1 = an toàn (ECH), 2 = lỗi */
+    /** 0 = starting, 1 = secure (ECH), 2 = error */
     private fun setStatus(k: Int) {
         statusKind = k
         status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; else -> R.drawable.ic_search })
@@ -254,7 +254,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    /** Áp lại theme (+ Monet) sau khi đổi sáng/tối mà Activity không bị tạo lại, rồi nạp lại bảng màu. */
+    /** Re-applies the theme (+ Monet) after a light/dark switch without Activity recreation, then reloads the palette. */
     private fun refreshTheme() {
         theme.applyStyle(R.style.Theme_VnptBrowser, true)
         DynamicColors.applyToActivityIfAvailable(this)
@@ -305,7 +305,7 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(true)
             builtInZoomControls = true; displayZoomControls = false
         }
-        ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (lưu mật khẩu)
+        ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (password saving)
         applyWeb(w)
         w.setBackgroundColor(pal.surface)
 
@@ -341,7 +341,7 @@ class MainActivity : AppCompatActivity() {
                 if (!isNewTabUrl(u)) tab.ntp = false
                 if (tab === cur) { setUrlText(tab.url); updateStar(); showBars() }
             }
-            // SPA đổi URL bằng history.pushState: không có onPageStarted/Finished, nên cập nhật ở đây
+            // SPAs change the URL via history.pushState: no onPageStarted/Finished fire, so update here
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) {
                 if (isNewTabUrl(u)) return
                 tab.url = u
@@ -372,7 +372,7 @@ class MainActivity : AppCompatActivity() {
                 fileCb?.onReceiveValue(null); fileCb = cb
                 return try { fileLauncher.launch(p.createIntent()); true } catch (e: Exception) { fileCb = null; false }
             }
-            // Toàn màn hình video
+            // Fullscreen video
             override fun onShowCustomView(view: View, cb: CustomViewCallback) {
                 if (customView != null) { cb.onCustomViewHidden(); return }
                 customView = view; customCb = cb
@@ -396,7 +396,7 @@ class MainActivity : AppCompatActivity() {
                     if (ok) r.grant(grant.toTypedArray()) else r.deny()
                 }
             }
-            // Vị trí
+            // Location
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
                 askPermission("$origin muốn biết vị trí của bạn",
                     listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), true) { ok ->
@@ -492,7 +492,7 @@ class MainActivity : AppCompatActivity() {
         customCb?.onCustomViewHidden(); customCb = null
     }
 
-    // ============================== Lưới tab (có ảnh thu nhỏ) ==============================
+    // ============================== Tab grid (with thumbnails) ==============================
     private fun showTabs() {
         cur?.let { capture(it) }
         val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(12), dp(8), dp(12), dp(8)) }
@@ -540,7 +540,7 @@ class MainActivity : AppCompatActivity() {
         dlg.show()
     }
 
-    // ============================== Điều hướng + gợi ý ==============================
+    // ============================== Navigation + suggestions ==============================
     private fun setUrlText(s: String) { settingUrl = true; urlBar.setText(s); settingUrl = false }
 
     private fun normalize(t: String): String {
@@ -603,7 +603,7 @@ class MainActivity : AppCompatActivity() {
         if (suggestList.visibility == View.VISIBLE) { suggestList.visibility = View.GONE; swipe.visibility = View.VISIBLE }
     }
 
-    // ============================== Bookmark / lịch sử / tải xuống ==============================
+    // ============================== Bookmarks / history / downloads ==============================
     private fun updateStar() {
         val on = cur?.url?.let { it.isNotBlank() && store.isBookmarked(it) } == true
         starBtn.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_border)
@@ -669,7 +669,7 @@ class MainActivity : AppCompatActivity() {
         d.show()
     }
 
-    // ============================== Menu / cài đặt ==============================
+    // ============================== Menu / settings ==============================
     private fun showMenu(anchor: View) {
         val m = PopupMenu(this, anchor)
         m.menu.add(0, 1, 0, "Tab mới")
@@ -790,7 +790,7 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this).setTitle("Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
 
-    // ============================== Quyền (camera/micro/vị trí) ==============================
+    // ============================== Permissions (camera/mic/location) ==============================
     private fun askPermission(msg: String, perms: List<String>, anyOf: Boolean, cb: (Boolean) -> Unit) {
         fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
         MaterialAlertDialogBuilder(this).setMessage(msg).setCancelable(false)
@@ -822,7 +822,7 @@ class MainActivity : AppCompatActivity() {
                     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
                         setStatus(2); showError("WebView không hỗ trợ PROXY_OVERRIDE"); return@runOnUiThread
                     }
-                    val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // không có DIRECT: fail-closed
+                    val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // no DIRECT rule: fail-closed
                     ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                         setStatus(1); ready = true
                         if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
@@ -837,7 +837,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Thử lại") { _, _ -> startEngine() }.show()
     }
 
-    // ============================== Tin CA cục bộ ==============================
+    // ============================== Trust local CA ==============================
     private fun parseCa(pem: String): X509Certificate =
         CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(pem.toByteArray())) as X509Certificate
 
@@ -855,7 +855,7 @@ class MainActivity : AppCompatActivity() {
         true
     } catch (e: Exception) { false }
 
-    // ============================== Tải file (đi qua engine, không bypass proxy) ==============================
+    // ============================== File download (goes through the engine, does not bypass the proxy) ==============================
     private fun download(u: String, ua: String?, cd: String?, mime: String?) {
         if (!u.startsWith("http")) { toast("Chưa hỗ trợ tải từ liên kết này"); return }
         val name = URLUtil.guessFileName(u, cd, mime)
@@ -903,7 +903,7 @@ class MainActivity : AppCompatActivity() {
         return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }.socketFactory
     }
 
-    // ============================== Vòng đời ==============================
+    // ============================== Lifecycle ==============================
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
     override fun onNewIntent(intent: Intent) {

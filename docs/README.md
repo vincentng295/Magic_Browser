@@ -1,0 +1,60 @@
+# Serverless Browser (Android)
+
+🌐 **English** | [Tiếng Việt](README_vi.md)
+
+## Build
+1. Install Go >= 1.26, the Android SDK/NDK, then run `go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init`.
+2. `cd engine && gomobile bind -target=android -androidapi 24 -o ../app/libs/engine.aar .`
+   (first, inside `engine/`, run: `go get -tool golang.org/x/mobile/cmd/gobind && go get golang.org/x/mobile/bind && go mod tidy`)
+3. Open the `app` folder in Android Studio (create a Kotlin project, copy `src/` + `build.gradle.kts`) and run it.
+4. There is no need to install a CA on Android: the app trusts the local CA inside the WebView by itself (see `MainActivity.onReceivedSslError`).
+
+## gomobile API naming
+Go `Start/Stop/CACertPEM/Probe` -> Kotlin `Engine.start / stop / caCertPEM / probe`.
+If the names differ, inspect `engine.aar` (`classes.jar`) and adjust accordingly.
+
+## ⚠️ Security warning: don't use someone else's Worker
+The engine runs a local MITM proxy (self-signed CA, HTTPS is decrypted inside the app) and then sends **every request in plaintext** to the Worker
+(`https://<worker>/<target url>`). As a result, **the Worker's owner can see and modify everything you do in the browser**:
+- every URL, page content, form, **cookie, session token and password** (including when you sign in to Google, your bank or social networks);
+- they can inject scripts into pages, alter content, or steal your login sessions;
+- they can change the Worker code at any time without you knowing.
+
+ECH only hides the Worker's name from your **network provider**; it hides nothing from the **Worker's owner**.
+
+**Recommendation:** deploy your own Worker (see below) and change "Worker hostname" in Settings. The default value in
+`Store.kt` (`workerHost`) points to someone else's Worker and is only meant for a quick try-out: switch to your own Worker before signing in to any
+account. If you absolutely must use someone else's Worker, don't log in or enter sensitive information. Conversely, if you share
+your own Worker with others, they are putting all of their browsing data in your hands.
+
+## Deploy your own Worker
+You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day).
+1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, pick a name (e.g. `my-proxy`) → **Deploy**.
+2. Click **Edit code**, delete the sample code, paste the entire contents of [`worker/worker.js`](/worker/worker.js) → **Deploy**.
+   This Worker supports WebSocket, preserves redirects/cookies (required for sign-in to work) and strips headers that reveal the WebView/proxy.
+3. Your hostname looks like `my-proxy.<account-name>.workers.dev` (see the Worker page → Settings → Domains & Routes).
+   A custom domain also works: add a Custom Domain to the Worker and enable **Encrypted Client Hello** under SSL/TLS → Edge Certificates.
+4. Check that ECH is available: `dig HTTPS my-proxy.<name>.workers.dev` must contain an `ech=...` parameter
+   (or run a type-65 DoH query against `dns.cloudflare.com`). Without ECH the app shows ⚠ and blocks the connection (fail-closed).
+5. Get a Cloudflare IP: `dig +short my-proxy.<name>.workers.dev` (e.g. `172.67.x.x` or `104.21.x.x`).
+   This IP is used for **both** the connection to the Worker and the ECH DoH query (`dns.cloudflare.com`), so it must be a Cloudflare IP.
+6. In the app: **Settings** → fill in **Worker hostname** and **Forced IP** → **Save**. A padlock icon in the address bar means ECH is active.
+7. Test it: open `https://httpbin.org/headers` and check that neither `X-Requested-With` nor `X-Forwarded-For` appears anymore.
+
+Notes when self-hosting:
+- Your Worker URL is an **open proxy**: anyone who knows the hostname can use it and burn your quota. Keep the hostname private,
+  and consider adding a secret key check (header/token) to `worker.js` if you worry about abuse.
+- Google sign-in may still be blocked: Cloudflare's egress IPs are datacenter IPs and the WebView may be fingerprinted.
+
+## Material You (Monet) UI
+Material 3 + Dynamic Color: on Android 12+ the entire UI (address bar, bottom bar, dialogs, settings, tab grid,
+New Tab page) takes its colors from the wallpaper; Android < 12 uses a fallback blue palette (`res/values*/colors.xml`).
+The launcher icon has a monochrome layer, so it supports Android 13+ themed icons. Default homepage: https://duckduckgo.com/
+(change it in Settings or `Store.HOME_DEFAULT`).
+
+## Browser features
+Multiple tabs with a thumbnail grid, a New Tab page (search box + shortcuts), address suggestions (bookmarks/history),
+★ bookmarks, history, download manager (routed through the engine), find in page, desktop site, share,
+pull to refresh, scroll to hide bars, fullscreen video, camera/microphone/location permissions, file upload,
+Android Autofill, light/dark mode, font size, search engine selection, Worker/IP/homepage settings.
+Not available yet: incognito tabs (multi-profile WebView may not apply the proxy -> leak), extensions, sync, blob: downloads.
