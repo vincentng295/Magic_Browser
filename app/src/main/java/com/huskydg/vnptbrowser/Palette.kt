@@ -23,6 +23,7 @@ class Palette(private val ctx: Context) {
     val onSecondaryContainer = c(MR.attr.colorOnSecondaryContainer, onPrimaryContainer)
     val tertiaryContainer = c(MR.attr.colorTertiaryContainer, primaryContainer)
     val onTertiaryContainer = c(MR.attr.colorOnTertiaryContainer, onPrimaryContainer)
+    val outlineVariant = c(MR.attr.colorOutlineVariant, Color.LTGRAY)
     val outline = c(MR.attr.colorOutline, Color.GRAY)
     val error = c(MR.attr.colorError, Color.RED)
 

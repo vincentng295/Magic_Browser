@@ -4,7 +4,11 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Entry(val title: String, val url: String)
+/** ts = creation/visit time (ms, 0 = unknown/legacy), size = bytes (downloads), folder = bookmark folder key, src = source host (downloads). */
+data class Entry(
+    val title: String, val url: String,
+    val ts: Long = 0L, val size: Long = 0L, val folder: String = "", val src: String = ""
+)
 
 /** Stores settings, bookmarks and history in the app's SharedPreferences. */
 class Store(ctx: Context) {
@@ -47,14 +51,20 @@ class Store(ctx: Context) {
         set(v) = sp.edit().putInt("zoom", v).apply()
 
     fun downloads() = load("downloads")
-    fun addDownload(name: String, uri: String) {
-        val l = downloads(); l.add(0, Entry(name, uri)); save("downloads", l.take(200))
+    fun addDownload(name: String, uri: String, size: Long = 0L, src: String = "") {
+        val l = downloads(); l.add(0, Entry(name, uri, System.currentTimeMillis(), size, "", src)); save("downloads", l.take(200))
     }
     fun removeDownload(uri: String) { save("downloads", downloads().filter { it.url != uri }) }
+    fun clearDownloads() { sp.edit().remove("downloads").apply() }
 
     companion object {
         const val REPO_URL = "https://github.com/vincentng295/Magic_Browser"
         const val HOME_DEFAULT = "https://duckduckgo.com/"
+        const val F_MOBILE = "mobile"
+        const val F_BAR = "bar"
+        const val F_OTHER = "other"
+        val DEFAULT_FOLDERS = listOf(F_MOBILE, F_BAR, F_OTHER)
+        const val CUSTOM_PREFIX = "c:"
         val MODE_NAMES = listOf("Compat", "Blind")
         val SEARCH_NAMES = listOf("DuckDuckGo", "Google", "Bing")
         val SEARCH_ACTIONS = listOf("https://duckduckgo.com/", "https://www.google.com/search", "https://www.bing.com/search")
@@ -70,7 +80,40 @@ class Store(ctx: Context) {
         val l = bookmarks()
         val i = l.indexOfFirst { it.url == url }
         if (i >= 0) { l.removeAt(i); save("bookmarks", l); return false }
-        l.add(0, Entry(title.ifBlank { url }, url)); save("bookmarks", l); return true
+        l.add(0, Entry(title.ifBlank { url }, url, System.currentTimeMillis(), 0L, F_MOBILE)); save("bookmarks", l); return true
+    }
+
+    // ---- bookmark folders: 3 built-in keys + user folders stored as "c:<name>" ----
+    fun folderOf(e: Entry) = e.folder.ifBlank { F_MOBILE }
+    fun customFolders(): List<String> {
+        val a = JSONArray(sp.getString("bfolders", "[]"))
+        return List(a.length()) { a.getString(it) }
+    }
+    fun allFolders() = DEFAULT_FOLDERS + customFolders()
+    fun bookmarksIn(key: String) = bookmarks().filter { folderOf(it) == key }
+    private fun saveFolders(l: List<String>) { sp.edit().putString("bfolders", JSONArray(l).toString()).apply() }
+    /** @return the new folder key, or null if the name is blank or already used */
+    fun addFolder(name: String): String? {
+        val n = name.trim(); if (n.isEmpty()) return null
+        val key = CUSTOM_PREFIX + n
+        val l = customFolders(); if (key in l) return null
+        saveFolders(l + key); return key
+    }
+    fun renameFolder(key: String, name: String): Boolean {
+        val n = name.trim(); val nk = CUSTOM_PREFIX + n
+        val l = customFolders()
+        if (n.isEmpty() || key !in l || (nk != key && nk in l)) return false
+        saveFolders(l.map { if (it == key) nk else it })
+        save("bookmarks", bookmarks().map { if (folderOf(it) == key) it.copy(folder = nk) else it })
+        return true
+    }
+    /** Deletes the folder together with the bookmarks inside it. */
+    fun deleteFolder(key: String) {
+        saveFolders(customFolders().filter { it != key })
+        save("bookmarks", bookmarks().filter { folderOf(it) != key })
+    }
+    fun moveBookmark(url: String, key: String) {
+        save("bookmarks", bookmarks().map { if (it.url == url) it.copy(folder = key) else it })
     }
 
     fun removeBookmark(url: String) { save("bookmarks", bookmarks().filter { it.url != url }) }
@@ -81,19 +124,22 @@ class Store(ctx: Context) {
         if (!url.startsWith("http")) return
         val l = history()
         l.removeAll { it.url == url }
-        l.add(0, Entry(title.ifBlank { url }, url))
+        l.add(0, Entry(title.ifBlank { url }, url, System.currentTimeMillis()))
         while (l.size > 500) l.removeAt(l.lastIndex)
         save("history", l)
     }
 
     private fun load(k: String): MutableList<Entry> {
         val a = JSONArray(sp.getString(k, "[]"))
-        return MutableList(a.length()) { val o = a.getJSONObject(it); Entry(o.getString("t"), o.getString("u")) }
+        return MutableList(a.length()) {
+            val o = a.getJSONObject(it)
+            Entry(o.getString("t"), o.getString("u"), o.optLong("d", 0L), o.optLong("s", 0L), o.optString("f", ""), o.optString("h", ""))
+        }
     }
 
     private fun save(k: String, l: List<Entry>) {
         val a = JSONArray()
-        l.forEach { a.put(JSONObject().put("t", it.title).put("u", it.url)) }
+        l.forEach { a.put(JSONObject().put("t", it.title).put("u", it.url).put("d", it.ts).put("s", it.size).put("f", it.folder).put("h", it.src)) }
         sp.edit().putString(k, a.toString()).apply()
     }
 }

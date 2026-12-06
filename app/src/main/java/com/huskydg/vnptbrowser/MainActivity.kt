@@ -83,6 +83,7 @@ class Dl(val name: String) {
     @Volatile var done = 0L
     @Volatile var total = -1L
     @Volatile var state = 0 // 0 loading, 1 done, 2 error
+    @Volatile var cancelled = false
 }
 
 class MainActivity : AppCompatActivity() {
@@ -117,6 +118,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var findInput: EditText
     private lateinit var starBtn: ImageButton
     private lateinit var tabBtn: TextView
+    private lateinit var rootFrame: FrameLayout
+    private var page: Page? = null
+    private var pageMaker: (() -> Page)? = null
 
     private val tabs = mutableListOf<Tab>()
     private var cur: Tab? = null
@@ -226,7 +230,7 @@ class MainActivity : AppCompatActivity() {
         mainCol.addView(bottomBar)
 
         fullHolder = FrameLayout(this).apply { visibility = View.GONE; setBackgroundColor(Color.BLACK) }
-        val rootFrame = FrameLayout(this)
+        rootFrame = FrameLayout(this)
         rootFrame.addView(mainCol, FrameLayout.LayoutParams(-1, -1))
         rootFrame.addView(fullHolder, FrameLayout.LayoutParams(-1, -1))
         setContentView(rootFrame)
@@ -319,6 +323,7 @@ class MainActivity : AppCompatActivity() {
         updateStar()
         tabs.forEach { applyWeb(it.web); it.web.setBackgroundColor(pal.surface) }
         tabs.filter { it.ntp }.forEach { loadNewTabPage(it) }
+        pageMaker?.let { showPage(it) } // an open History/Bookmarks/Downloads page picks up the new colors
     }
 
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); recolor() }
@@ -389,6 +394,10 @@ class MainActivity : AppCompatActivity() {
                 refreshLock()
                 progress.visibility = if (p >= 100) View.GONE else View.VISIBLE
                 if (p >= 100) swipe.isRefreshing = false
+            }
+            override fun onReceivedIcon(v: WebView, icon: Bitmap?) {
+                val h = try { Uri.parse(v.url ?: "").host } catch (e: Exception) { null }
+                Fav.put(this@MainActivity, h, icon)
             }
             override fun onReceivedTitle(v: WebView, t: String?) { if (!isNewTabUrl(v.url ?: "")) tab.title = t ?: "" }
             override fun onCreateWindow(v: WebView, dialog: Boolean, user: Boolean, msg: Message): Boolean {
@@ -648,32 +657,45 @@ class MainActivity : AppCompatActivity() {
         updateStar()
     }
 
-    private fun showBookmarks() {
-        val l = store.bookmarks()
-        showList(getString(R.string.bookmarks_title), l.map { it.title + "\n" + it.url }, getString(R.string.bookmarks_empty),
-            { go(l[it].url) }, { store.removeBookmark(l[it].url); updateStar() })
+    private val pageHost = object : PageHost {
+        override fun open(url: String) { closePage(); go(url) }
+        override fun openInNewTab(url: String) { closePage(); newTab(url) }
+        override fun requestClearData(after: () -> Unit) = clearData(after)
+        override fun close() = closePage()
+        override fun openFile(e: Entry) = openDownload(e)
+        override fun shareFile(e: Entry) = shareDownload(e)
+        override fun deleteFile(e: Entry) {
+            try {
+                val u = Uri.parse(e.url)
+                if (u.scheme == "file") File(u.path!!).delete() else contentResolver.delete(u, null, null)
+            } catch (ex: Exception) { /* already gone or not ours: still drop it from the list */ }
+            store.removeDownload(e.url)
+        }
+        override fun running(): List<Dl> = this@MainActivity.running.toList()
+        override fun cancel(d: Dl) { d.cancelled = true; this@MainActivity.running.remove(d) }
+        override fun bookmarksChanged() = updateStar()
+        override fun toast(m: String) = this@MainActivity.toast(m)
     }
 
-    private fun showHistory() {
-        val l = store.history()
-        showList(getString(R.string.history_title), l.map { it.title + "\n" + it.url }, getString(R.string.history_empty),
-            { go(l[it].url) }, { store.removeHistory(l[it].url) },
-            getString(R.string.clear_all) to { store.clearHistory(); toast(getString(R.string.history_cleared)) })
+    /** Shows a full-screen page (History / Bookmarks / Downloads) above the browser. */
+    private fun showPage(maker: () -> Page) {
+        hideSuggestions(); urlBar.clearFocus()
+        page?.let { rootFrame.removeView(it.view); it.dispose() }
+        pageMaker = maker
+        val p = maker()
+        page = p
+        rootFrame.addView(p.view, FrameLayout.LayoutParams(-1, -1))
     }
 
-    private fun showDownloads() {
-        val done = store.downloads()
-        val run = running.toList()
-        val labels = run.map { d ->
-            val st = when (d.state) { 2 -> "✗ " + getString(R.string.dl_error_short); 1 -> "✓"; else -> if (d.total > 0) "⬇ ${d.done * 100 / d.total}%" else "⬇ ${d.done / 1024} KB" }
-            "$st  ${d.name}"
-        } + done.map { "✓  ${it.title}" }
-        showList(getString(R.string.downloads_title), labels, getString(R.string.downloads_empty),
-            { i ->
-                if (i >= run.size) openDownload(done[i - run.size])
-            },
-            { i -> if (i >= run.size) store.removeDownload(done[i - run.size].url) else running.remove(run[i]) })
+    private fun closePage() {
+        page?.let { rootFrame.removeView(it.view); it.dispose() }
+        page = null; pageMaker = null
+        updateStar()
     }
+
+    private fun showBookmarks() = showPage { BookmarksPage(Ui(this, pal), store, pageHost) }
+    private fun showHistory() = showPage { HistoryPage(Ui(this, pal), store, pageHost) }
+    private fun showDownloads() = showPage { DownloadsPage(Ui(this, pal), store, pageHost) }
 
     private fun openDownload(e: Entry) {
         try {
@@ -684,19 +706,14 @@ class MainActivity : AppCompatActivity() {
         } catch (ex: Exception) { toast(getString(R.string.no_app_open)) }
     }
 
-    private fun showList(
-        title: String, labels: List<String>, empty: String,
-        onClick: (Int) -> Unit, onLong: (Int) -> Unit, neutral: Pair<String, () -> Unit>? = null
-    ) {
-        if (labels.isEmpty() && empty.isNotEmpty()) { toast(empty); return }
-        val lv = ListView(this)
-        lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-        val b = MaterialAlertDialogBuilder(this).setTitle(title).setView(lv).setNegativeButton(getString(R.string.close), null)
-        neutral?.let { n -> b.setNeutralButton(n.first) { _, _ -> n.second() } }
-        val d = b.create()
-        lv.setOnItemClickListener { _, _, i, _ -> d.dismiss(); onClick(i) }
-        lv.setOnItemLongClickListener { _, _, i, _ -> d.dismiss(); onLong(i); true }
-        d.show()
+    private fun shareDownload(e: Entry) {
+        try {
+            val uri = Uri.parse(e.url)
+            if (uri.scheme == "file") { toast(getString(R.string.saved_at, uri.path)); return }
+            val send = Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri) ?: "*/*")
+                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, getString(R.string.menu_share)))
+        } catch (ex: Exception) { toast(getString(R.string.no_app_open)) }
     }
 
     // ============================== Menu / settings ==============================
@@ -746,14 +763,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun clearData() {
+    private fun clearData(after: (() -> Unit)? = null) {
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.clear_data_title))
             .setMessage(getString(R.string.clear_data_msg))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 tabs.forEach { it.web.clearCache(true); it.web.clearHistory() }
                 CookieManager.getInstance().removeAllCookies(null)
                 WebStorage.getInstance().deleteAllData()
-                store.clearHistory(); toast(getString(R.string.cleared))
+                store.clearHistory(); toast(getString(R.string.cleared)); after?.invoke()
             }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
@@ -1001,14 +1018,17 @@ class MainActivity : AppCompatActivity() {
                 }
                 val buf = ByteArray(32 * 1024)
                 conn.inputStream.use { ins -> out.use { o ->
-                    while (true) { val n = ins.read(buf); if (n < 0) break; o.write(buf, 0, n); d.done += n }
+                    while (true) {
+                        if (d.cancelled) throw java.io.IOException("cancelled")
+                        val n = ins.read(buf); if (n < 0) break; o.write(buf, 0, n); d.done += n
+                    }
                 } }
                 d.state = 1
-                store.addDownload(name, saved)
+                store.addDownload(name, saved, d.done, hostName(u))
                 runOnUiThread { running.remove(d); toast(getString(R.string.dl_done, name)) }
             } catch (e: Exception) {
                 d.state = 2
-                runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
+                if (!d.cancelled) runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
             }
         }
     }
@@ -1031,6 +1051,7 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("") override fun onBackPressed() {
         val w = cur?.web
         when {
+            page != null -> { if (page?.onBack() != true) closePage() }
             customView != null -> exitFullscreen()
             suggestList.visibility == View.VISIBLE -> { hideSuggestions(); urlBar.clearFocus() }
             findBar.visibility == View.VISIBLE -> closeFind()
