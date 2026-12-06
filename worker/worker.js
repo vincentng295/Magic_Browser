@@ -21,7 +21,7 @@
 
 import { connect } from 'cloudflare:sockets'
 
-const VERSION = 2
+const VERSION = 3
 const CONNECT_TIMEOUT_MS = 10000
 
 // Optional shared secret for Blind mode (the TCP relay is more abusable than an HTTP proxy).
@@ -103,10 +103,24 @@ async function handleTunnel(request, url) {
   }
 
   // browser -> destination
+  // IMPORTANT: newer Workers compatibility dates follow the WebSocket standard and deliver binary frames as Blob
+  // by default. `new Uint8Array(blob)` silently gives an EMPTY array, so the destination received zero bytes
+  // (tunnel opens, TLS handshake never gets an answer). Force ArrayBuffer and still handle Blob defensively.
+  try { server.binaryType = 'arraybuffer' } catch (_) {}
+  let chain = Promise.resolve() // keeps frames strictly in order even if a Blob has to be awaited
   server.addEventListener('message', ev => {
     const d = ev.data
-    const bytes = typeof d === 'string' ? new TextEncoder().encode(d) : new Uint8Array(d)
-    writer.write(bytes).catch(closeAll) // WritableStream queues writes, so order is preserved
+    chain = chain
+      .then(async () => {
+        let bytes
+        if (typeof d === 'string') bytes = new TextEncoder().encode(d)
+        else if (d instanceof ArrayBuffer) bytes = new Uint8Array(d)
+        else if (ArrayBuffer.isView(d)) bytes = new Uint8Array(d.buffer, d.byteOffset, d.byteLength)
+        else if (d && typeof d.arrayBuffer === 'function') bytes = new Uint8Array(await d.arrayBuffer())
+        else return
+        if (bytes.byteLength) await writer.write(bytes)
+      })
+      .catch(closeAll)
   })
   server.addEventListener('close', closeAll)
   server.addEventListener('error', closeAll)
