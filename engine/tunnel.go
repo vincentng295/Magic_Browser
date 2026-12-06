@@ -275,7 +275,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		info, cerr := e.classify(cctx, host)
 		ccancel()
 		if cerr == nil && info.cf {
-			e.serveCFDirect(c, req.Host, host, info)
+			e.serveCFDirect(c, br, req.Host, host, info)
 			return
 		}
 		if cerr != nil {

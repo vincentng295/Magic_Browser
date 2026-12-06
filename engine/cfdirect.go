@@ -12,13 +12,15 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 // Blind mode cannot reach Cloudflare-hosted sites through the Worker (Workers refuse sockets to Cloudflare IPs).
 // For those sites the engine skips the Worker: it terminates the browser's TLS locally (local CA) and connects
 // straight to the pinned Cloudflare IP with TLS 1.3 + ECH, using the ECH config the site itself publishes.
-// The ISP only sees the pinned IP and the ECH public name; sites without ECH are refused (fail-closed).
+// The ISP only sees the pinned IP and the ECH public name. Sites without ECH are still reached (plain TCP splice to the
+// pinned IP, browser TLS untouched) but their name is visible, so the app flags the padlock with a warning.
 
 // https://www.cloudflare.com/ips/
 var cfNets = mustCIDRs(
@@ -220,13 +222,47 @@ func (e *core) dialECHHost(ctx context.Context, host string, protos []string) (n
 	return nil, errors.New("ECH retry failed")
 }
 
-// serveCFDirect handles a Blind-mode CONNECT to a Cloudflare-hosted site on :443.
-func (e *core) serveCFDirect(c net.Conn, hostport, host string, info *cfInfo) {
-	if len(info.ech) == 0 {
-		err := fmt.Errorf("%s is behind Cloudflare and publishes no ECH config, so it cannot be reached privately", host)
-		logf("DIRECT CONNECT %s FAIL %v", hostport, err)
-		msg := e.pageErr(host, err)
+// HostNoECH reports whether host is a Cloudflare site that publishes no ECH and is therefore reached directly
+// with its name visible to the network. The app shows a warning on the padlock for such pages.
+func HostNoECH(host string) bool {
+	e := cur
+	if e == nil {
+		return false
+	}
+	e.cfMu.Lock()
+	defer e.cfMu.Unlock()
+	c := e.cfCache[cfKey(host)]
+	return c != nil && c.cf && len(c.ech) == 0
+}
+
+// serveCFRaw: Cloudflare site without ECH. A plain TCP splice to the pinned Cloudflare IP: the browser keeps its own
+// end-to-end TLS (real certificate, no local CA) and Cloudflare routes by SNI, so any Cloudflare IP works.
+// The SNI is visible to the network: the app marks these pages with a warning on the padlock.
+func (e *core) serveCFRaw(c net.Conn, br io.Reader, hostport string) {
+	t0 := time.Now()
+	up, err := (&net.Dialer{Timeout: 10 * time.Second}).Dial("tcp", e.forcedIP+":443")
+	if err != nil {
+		logf("DIRECT CONNECT %s FAIL %v (%dms)", hostport, err, ms(t0))
+		msg := e.pageErr(hostport, err)
 		fmt.Fprintf(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(msg), msg)
+		return
+	}
+	defer up.Close()
+	logf("DIRECT CONNECT %s Cloudflare site WITHOUT ECH -> pinned IP (site name visible to the network)", hostport)
+	c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+	sent, recv := &counter{w: up}, &counter{w: c}
+	done := make(chan struct{}, 2)
+	go func() { io.Copy(sent, br); done <- struct{}{} }()
+	go func() { io.Copy(recv, up); done <- struct{}{} }()
+	<-done
+	logf("DIRECT CONNECT %s (no ECH) closed up=%s down=%s total=%dms", hostport,
+		human(atomic.LoadInt64(&sent.n)), human(atomic.LoadInt64(&recv.n)), ms(t0))
+}
+
+// serveCFDirect handles a Blind-mode CONNECT to a Cloudflare-hosted site on :443.
+func (e *core) serveCFDirect(c net.Conn, br io.Reader, hostport, host string, info *cfInfo) {
+	if len(info.ech) == 0 {
+		e.serveCFRaw(c, br, hostport)
 		return
 	}
 	logf("DIRECT CONNECT %s Cloudflare site -> pinned IP + ECH (Worker bypassed)", hostport)

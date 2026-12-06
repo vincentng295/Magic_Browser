@@ -21,8 +21,8 @@ If the names differ, inspect `engine.aar` (`classes.jar`) and adjust accordingly
 | How it works | The app decrypts HTTPS locally (local CA) and sends each request to the Worker, which fetches the page | The browser's TLS session runs end-to-end with the destination site; the Worker is a raw TCP relay (WebSocket ↔ TCP) |
 | What the Worker owner sees | **Everything**: URLs, content, cookies, passwords | Only the destination `host:port`, timing and traffic volume. Plain `http://` sites are visible in clear |
 | Google sign-in & picky sites | Works better (WebView/proxy headers are scrubbed) | May be blocked (headers can't be modified inside TLS) |
-| Sites behind Cloudflare | Work | Work **if the site publishes ECH**: the engine detects Cloudflare IPs via DoH, skips the Worker and connects directly to the pinned IP with ECH (sites without ECH are refused with a 502) |
-| Local CA | Used (trusted inside the app only) | Only for Cloudflare-hosted sites (served directly, the Worker never sees them) |
+| Sites behind Cloudflare | Work | Work: the engine detects Cloudflare IPs via DoH, skips the Worker and connects directly to the pinned IP. With ECH the site name is hidden; **without ECH the name is visible to the network** and the padlock shows a `!` warning |
+| Local CA | Used (trusted inside the app only) | Only for Cloudflare sites that publish ECH (served directly, the Worker never sees them) |
 
 Both modes reach the Worker over TLS 1.3 + ECH with a pinned IP, and both fail closed if ECH is unavailable.
 Use **Blind** when you don't fully trust the Worker (including one run by someone else); use **Compat** only with your own Worker.

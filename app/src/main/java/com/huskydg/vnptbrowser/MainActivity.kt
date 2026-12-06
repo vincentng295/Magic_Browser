@@ -242,11 +242,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun shape(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    /** 0 = starting, 1 = secure (ECH), 2 = error */
+    /** 0 = starting, 1 = secure (ECH), 2 = error, 3 = connected but this page's site has no ECH (name visible) */
     private fun setStatus(k: Int) {
         statusKind = k
-        status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; else -> R.drawable.ic_search })
-        status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2 -> pal.error; else -> pal.onSurfaceVariant })
+        status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; 3 -> R.drawable.ic_lock_alert; else -> R.drawable.ic_search })
+        status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2 -> pal.error; 3 -> Color.rgb(0xF9, 0xA8, 0x25); else -> pal.onSurfaceVariant })
+    }
+
+    /** Padlock with "!" when the current page's host is a Cloudflare site reached without ECH (Blind mode). */
+    private fun refreshLock() {
+        if (statusKind != 1 && statusKind != 3) return
+        val host = try { Uri.parse(cur?.url ?: "").host } catch (e: Exception) { null }
+        val noEch = host != null && try { Engine.hostNoECH(host) } catch (e: Throwable) { false }
+        val want = if (noEch) 3 else 1
+        if (want != statusKind) setStatus(want)
     }
 
     private fun applyNightMode() {
@@ -340,24 +349,25 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(v: WebView, u: String, f: Bitmap?) {
                 tab.url = if (isNewTabUrl(u)) "" else u
                 if (!isNewTabUrl(u)) tab.ntp = false
-                if (tab === cur) { setUrlText(tab.url); updateStar(); showBars() }
+                if (tab === cur) { setUrlText(tab.url); updateStar(); showBars(); refreshLock() }
             }
             // SPAs change the URL via history.pushState: no onPageStarted/Finished fire, so update here
             override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) {
                 if (isNewTabUrl(u)) return
                 tab.url = u
-                if (tab === cur) { if (!urlBar.hasFocus()) setUrlText(u); updateStar() }
+                if (tab === cur) { if (!urlBar.hasFocus()) setUrlText(u); updateStar(); refreshLock() }
             }
             override fun onPageFinished(v: WebView, u: String) {
                 if (isNewTabUrl(u)) { tab.url = ""; tab.title = getString(R.string.new_tab) }
                 else { tab.url = u; tab.title = v.title ?: u; store.addHistory(tab.title, u) }
-                if (tab === cur) { setUrlText(tab.url); updateStar() }
+                if (tab === cur) { setUrlText(tab.url); updateStar(); refreshLock() }
             }
         }
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, p: Int) {
                 if (tab !== cur) return
                 progress.progress = p
+                refreshLock()
                 progress.visibility = if (p >= 100) View.GONE else View.VISIBLE
                 if (p >= 100) swipe.isRefreshing = false
             }
@@ -542,7 +552,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ============================== Navigation + suggestions ==============================
-    private fun setUrlText(s: String) { settingUrl = true; urlBar.setText(s); settingUrl = false }
+    private fun setUrlText(s: String) { settingUrl = true; urlBar.setText(s); settingUrl = false; refreshLock() }
 
     private fun normalize(t: String): String {
         val s = t.trim()
