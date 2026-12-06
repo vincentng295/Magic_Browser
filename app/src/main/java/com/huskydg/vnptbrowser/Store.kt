@@ -44,6 +44,11 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("rtcguard", true)
         set(v) = sp.edit().putBoolean("rtcguard", v).apply()
 
+    /** Third-party cookies in WebView (off by default, like Chrome's "blocked"). */
+    var thirdPartyCookies: Boolean
+        get() = sp.getBoolean("cookies3p", false)
+        set(v) = sp.edit().putBoolean("cookies3p", v).apply()
+
     var searchEngine: Int
         get() = sp.getInt("search", 0)
         set(v) = sp.edit().putInt("search", v).apply()

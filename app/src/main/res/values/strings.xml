@@ -147,4 +147,23 @@
     <string name="menu_webrtc">WebRTC protection</string>
     <string name="webrtc_on">WebRTC protection on: IPs hidden, calls/P2P may not work</string>
     <string name="webrtc_off">WebRTC protection off: real IPs may leak</string>
+    <string name="sheet_secure">This connection is secure</string>
+    <string name="sheet_secure_sub">Encrypted through the engine. Tap for engine details.</string>
+    <string name="sheet_noech">Connected, but the site name is visible</string>
+    <string name="sheet_noech_sub">This site has no ECH (Blind mode). Tap for details.</string>
+    <string name="sheet_error">Connection problem</string>
+    <string name="sheet_starting">Starting the engine…</string>
+    <string name="site_cookies">Cookies and site data</string>
+    <string name="cookies_3p_blocked">Third-party cookies blocked</string>
+    <string name="cookies_3p_allowed">Third-party cookies allowed</string>
+    <string name="last_visit">Last visit: %1$s</string>
+    <string name="cookies_desc">Cookies and other site data are used to remember your information, such as keeping you signed in or personalizing ads. To manage cookies for all sites, see Settings.</string>
+    <string name="cookies_stored">Stored cookies: %1$d</string>
+    <string name="delete_site_data">Delete cookies and data of this site</string>
+    <string name="site_data_deleted">Site data deleted</string>
+    <string name="site_broken">Site not working?</string>
+    <string name="site_broken_msg">Try allowing third-party cookies. This reduces browsing protection but helps site features work as expected.</string>
+    <string name="cookies_3p">Third-party cookies</string>
+    <string name="blocked">Blocked</string>
+    <string name="allowed">Allowed</string>
 </resources>

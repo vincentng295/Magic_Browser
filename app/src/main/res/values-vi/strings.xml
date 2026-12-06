@@ -147,4 +147,23 @@
     <string name="menu_webrtc">Chống lộ IP WebRTC</string>
     <string name="webrtc_on">Đã bật chống lộ IP WebRTC: cuộc gọi/P2P có thể không hoạt động</string>
     <string name="webrtc_off">Đã tắt chống lộ IP WebRTC: IP thật có thể bị lộ</string>
+    <string name="sheet_secure">Kết nối này an toàn</string>
+    <string name="sheet_secure_sub">Được mã hoá qua engine. Chạm để xem chi tiết engine.</string>
+    <string name="sheet_noech">Đã kết nối, nhưng tên trang web có thể bị nhìn thấy</string>
+    <string name="sheet_noech_sub">Trang này không có ECH (chế độ Blind). Chạm để xem chi tiết.</string>
+    <string name="sheet_error">Sự cố kết nối</string>
+    <string name="sheet_starting">Đang khởi động engine…</string>
+    <string name="site_cookies">Cookie và dữ liệu trang web</string>
+    <string name="cookies_3p_blocked">Đã chặn cookie của bên thứ ba</string>
+    <string name="cookies_3p_allowed">Đã cho phép cookie của bên thứ ba</string>
+    <string name="last_visit">Lần truy cập gần đây nhất: %1$s</string>
+    <string name="cookies_desc">Cookie và dữ liệu trang web khác được dùng để ghi nhớ thông tin của bạn, chẳng hạn như giúp bạn đăng nhập hoặc cá nhân hóa quảng cáo.</string>
+    <string name="cookies_stored">Cookie đã lưu: %1$d</string>
+    <string name="delete_site_data">Xoá cookie và dữ liệu của trang này</string>
+    <string name="site_data_deleted">Đã xoá dữ liệu trang web</string>
+    <string name="site_broken">Trang web không hoạt động?</string>
+    <string name="site_broken_msg">Hãy thử cho phép cookie của bên thứ ba. Điều này làm giảm khả năng bảo vệ khi duyệt web nhưng sẽ giúp các tính năng của trang web hoạt động đúng như mong đợi.</string>
+    <string name="cookies_3p">Cookie của bên thứ ba</string>
+    <string name="blocked">Bị chặn</string>
+    <string name="allowed">Được phép</string>
 </resources>

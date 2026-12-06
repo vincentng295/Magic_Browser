@@ -165,7 +165,7 @@ class MainActivity : AppCompatActivity() {
         // --- Top bar: [home] [ (status) address (reload) ] ---
         status = ImageView(this).apply {
             setPadding(dp(14), dp(12), dp(6), dp(12)); contentDescription = getString(R.string.engine_status_desc)
-            setOnClickListener { showEngineInfo() }
+            setOnClickListener { showSiteInfo() }
         }
         urlBar = EditText(this).apply {
             background = null; textSize = 15f
@@ -494,9 +494,16 @@ class MainActivity : AppCompatActivity() {
         w.settings.useWideViewPort = d
         w.settings.loadWithOverviewMode = d
         w.settings.textZoom = store.textZoom
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, night())
         }
+    }
+
+    private fun showSiteInfo() {
+        val t = cur ?: return
+        if (!t.url.startsWith("http")) { showEngineInfo(); return }
+        SiteInfoSheet(Ui(this, pal), store, t.url, statusKind, t.web, { showEngineInfo() }, { t.web.reload() }).show()
     }
 
     private fun installRtc(t: Tab) {
