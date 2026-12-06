@@ -14,17 +14,17 @@ import (
 	"time"
 )
 
-// Lấy ECHConfigList từ HTTPS RR (type 65) qua DoH, DoH cũng bị ép IP 1.1.1.1.
+// Lấy ECHConfigList từ HTTPS RR (type 65) qua DoH dns.cloudflare.com, kết nối tới CÙNG IP ép cố định với Worker.
 func (e *core) fetchECH(ctx context.Context) ([]byte, time.Duration, error) {
 	q := buildDNSQuery(e.workerHost, 65)
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, "tcp", e.dohIP+":443")
 		},
-		TLSClientConfig: &tls.Config{ServerName: "cloudflare-dns.com", MinVersion: tls.VersionTLS12},
+		TLSClientConfig: &tls.Config{ServerName: "dns.cloudflare.com", MinVersion: tls.VersionTLS12},
 	}
 	defer tr.CloseIdleConnections()
-	u := "https://cloudflare-dns.com/dns-query?dns=" + base64.RawURLEncoding.EncodeToString(q)
+	u := "https://dns.cloudflare.com/dns-query?dns=" + base64.RawURLEncoding.EncodeToString(q)
 	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
 	req.Header.Set("Accept", "application/dns-message")
 	resp, err := (&http.Client{Transport: tr, Timeout: 10 * time.Second}).Do(req)

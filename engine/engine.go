@@ -31,7 +31,8 @@ func Start(dir, workerHost, forcedIP string, port int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: "1.1.1.1", ca: ca}
+	// DoH dùng chung IP với Worker, không lộ thêm IP nào khác
+	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: forcedIP, ca: ca}
 	e.rt = &http.Transport{
 		ForceAttemptHTTP2:   true,
 		MaxIdleConnsPerHost: 16,
