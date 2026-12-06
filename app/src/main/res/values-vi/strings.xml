@@ -144,4 +144,7 @@
     <string name="delete_file_msg">"%1$s" sẽ bị xoá khỏi thiết bị.</string>
     <string name="clear_list">Xoá danh sách</string>
     <string name="no_downloads_here">Chưa có tệp tải xuống</string>
+    <string name="menu_webrtc">Chống lộ IP WebRTC</string>
+    <string name="webrtc_on">Đã bật chống lộ IP WebRTC: cuộc gọi/P2P có thể không hoạt động</string>
+    <string name="webrtc_off">Đã tắt chống lộ IP WebRTC: IP thật có thể bị lộ</string>
 </resources>

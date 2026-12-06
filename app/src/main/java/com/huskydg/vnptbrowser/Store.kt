@@ -39,6 +39,11 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("desktop", false)
         set(v) = sp.edit().putBoolean("desktop", v).apply()
 
+    /** Hide the real IPs from WebRTC (see WebRtcGuard). Real WebRTC connections don't work while on. */
+    var webrtcGuard: Boolean
+        get() = sp.getBoolean("rtcguard", true)
+        set(v) = sp.edit().putBoolean("rtcguard", v).apply()
+
     var searchEngine: Int
         get() = sp.getInt("search", 0)
         set(v) = sp.edit().putInt("search", v).apply()

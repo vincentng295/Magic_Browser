@@ -74,6 +74,7 @@ class Tab(val web: WebView) {
     var title = ""
     var url = ""
     var thumb: Bitmap? = null
+    var rtc: androidx.webkit.ScriptHandler? = null
     var ntp = false // local New Tab page is showing (must be rebuilt when colors change)
 }
 
@@ -125,6 +126,7 @@ class MainActivity : AppCompatActivity() {
     private val tabs = mutableListOf<Tab>()
     private var cur: Tab? = null
     private var ready = false
+    @Volatile private var exitIp = "" // IP that websites see through the Worker (for the WebRTC guard)
     private var proxyPort = 0
     private var proxyHost = "127.0.0.1"
     @Volatile private var caCert: X509Certificate? = null
@@ -341,6 +343,7 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (password saving)
         applyWeb(w)
+        installRtc(tab)
         w.setBackgroundColor(pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
@@ -493,6 +496,31 @@ class MainActivity : AppCompatActivity() {
         w.settings.textZoom = store.textZoom
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, night())
+        }
+    }
+
+    private fun installRtc(t: Tab) {
+        t.rtc?.remove(); t.rtc = null
+        if (!store.webrtcGuard || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.rtc = WebViewCompat.addDocumentStartJavaScript(t.web, WebRtcGuard.script(exitIp), setOf("*"))
+    }
+
+    /** Asks an IP echo service through the engine, so the answer is the address websites see (the Worker's), not the phone's. */
+    private fun fetchExitIp() {
+        Executors.newSingleThreadExecutor().execute {
+            for (u in listOf("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")) {
+                try {
+                    val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))) as HttpURLConnection
+                    if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
+                    conn.connectTimeout = 10000; conn.readTimeout = 10000
+                    val ip = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+                    if (Regex("[0-9a-fA-F:.]{3,45}").matches(ip)) {
+                        exitIp = ip
+                        runOnUiThread { tabs.forEach { installRtc(it) } }
+                        return@execute
+                    }
+                } catch (e: Exception) { /* try the next service */ }
+            }
         }
     }
 
@@ -725,6 +753,7 @@ class MainActivity : AppCompatActivity() {
         m.menu.add(0, 11, 0, getString(R.string.menu_downloads))
         m.menu.add(0, 4, 0, getString(R.string.find_in_page))
         m.menu.add(0, 5, 0, getString(R.string.menu_desktop)).apply { isCheckable = true; isChecked = store.desktop }
+        m.menu.add(0, 15, 0, getString(R.string.menu_webrtc)).apply { isCheckable = true; isChecked = store.webrtcGuard }
         m.menu.add(0, 6, 0, getString(R.string.menu_share))
         m.menu.add(0, 7, 0, getString(R.string.home))
         m.menu.add(0, 8, 0, getString(R.string.settings))
@@ -741,6 +770,7 @@ class MainActivity : AppCompatActivity() {
                 11 -> showDownloads()
                 4 -> { findBar.visibility = View.VISIBLE; findInput.requestFocus() }
                 5 -> { store.desktop = !store.desktop; tabs.forEach { t -> applyWeb(t.web) }; cur?.web?.reload() }
+                15 -> { store.webrtcGuard = !store.webrtcGuard; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload(); toast(getString(if (store.webrtcGuard) R.string.webrtc_on else R.string.webrtc_off)) }
                 6 -> cur?.url?.takeIf { u -> u.startsWith("http") }?.let { u ->
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
@@ -958,6 +988,7 @@ class MainActivity : AppCompatActivity() {
                     val cfg = ProxyConfig.Builder().addProxyRule("$proxyHost:$port").build() // no DIRECT rule: fail-closed
                     ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                         setStatus(1); ready = true
+                        fetchExitIp()
                         if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
                     }
                 }

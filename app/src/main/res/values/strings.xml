@@ -144,4 +144,7 @@
     <string name="delete_file_msg">"%1$s" will be deleted from this device.</string>
     <string name="clear_list">Clear list</string>
     <string name="no_downloads_here">No downloads here</string>
+    <string name="menu_webrtc">WebRTC protection</string>
+    <string name="webrtc_on">WebRTC protection on: IPs hidden, calls/P2P may not work</string>
+    <string name="webrtc_off">WebRTC protection off: real IPs may leak</string>
 </resources>
