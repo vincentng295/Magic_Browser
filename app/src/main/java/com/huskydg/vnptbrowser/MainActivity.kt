@@ -235,6 +235,18 @@ class MainActivity : AppCompatActivity() {
         alive = true
         startEngine(reuse = Engine.vpnActive())
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
+        if (!store.welcomed) showWelcome()
+    }
+
+    /** First launch only: recommend self-hosting the Worker instead of the shared test one. */
+    private fun showWelcome() {
+        store.welcomed = true
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.welcome_title))
+            .setMessage(getString(R.string.welcome_msg, Store.REPO_URL))
+            .setCancelable(false)
+            .setPositiveButton(getString(R.string.welcome_open_guide)) { _, _ -> newTab(Store.REPO_URL) }
+            .setNegativeButton(getString(R.string.welcome_later), null)
+            .show()
     }
 
     private fun ripple(): Drawable? {
@@ -853,9 +865,9 @@ class MainActivity : AppCompatActivity() {
         val cr = Regex("Chrome/([\\d.]+)").find(WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)
         val msg = "Engine: " + (if (cr != null) "Chromium $cr" else getString(R.string.engine_unknown)) +
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
-            "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
+            "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (Magic engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
             getString(R.string.engine_info_hint)
-        MaterialAlertDialogBuilder(this).setTitle("Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
+        MaterialAlertDialogBuilder(this).setTitle("Magic Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
 
     // ============================== Permissions (camera/mic/location) ==============================

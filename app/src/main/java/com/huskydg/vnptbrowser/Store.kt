@@ -27,6 +27,10 @@ class Store(ctx: Context) {
     var home: String
         get() = sp.getString("home", HOME_DEFAULT)!!.let { if (it == "https://example.com") HOME_DEFAULT else it }
         set(v) = sp.edit().putString("home", v).apply()
+    /** True once the first-run "host your own server" notice has been shown. */
+    var welcomed: Boolean
+        get() = sp.getBoolean("welcomed", false)
+        set(v) = sp.edit().putBoolean("welcomed", v).apply()
     var desktop: Boolean
         get() = sp.getBoolean("desktop", false)
         set(v) = sp.edit().putBoolean("desktop", v).apply()
@@ -49,6 +53,7 @@ class Store(ctx: Context) {
     fun removeDownload(uri: String) { save("downloads", downloads().filter { it.url != uri }) }
 
     companion object {
+        const val REPO_URL = "https://github.com/vincentng295/Magic_Browser"
         const val HOME_DEFAULT = "https://duckduckgo.com/"
         val MODE_NAMES = listOf("Compat", "Blind")
         val SEARCH_NAMES = listOf("DuckDuckGo", "Google", "Bing")

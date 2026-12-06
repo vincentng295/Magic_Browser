@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Serverless Browser</string>
+    <string name="app_name">Magic Browser</string>
     <string name="engine_status_desc">Engine status</string>
     <string name="url_hint">Search or enter address</string>
     <string name="reload">Reload</string>
@@ -87,6 +87,10 @@
     <string name="vpn_confirm">Confirm the session in Magic V2Ray</string>
     <string name="vpn_off">VPN Mode off</string>
     <string name="vpn_notif_title">VPN Mode</string>
-    <string name="vpn_notif_text">The device goes through Serverless Browser (Magic V2Ray)</string>
+    <string name="vpn_notif_text">The device goes through Magic Browser (Magic V2Ray)</string>
     <string name="vpn_notif_stop">Stop</string>
+    <string name="welcome_title">Welcome to Magic Browser</string>
+    <string name="welcome_msg">By default the app uses a shared test server (http-proxy.thevi917.workers.dev). Because many people use it at the same time, you may hit rate limits, and because it is run by someone else it is not secure for your data.\n\nWe recommend setting up your own server (free on Cloudflare Workers). Instructions:\n%1$s\n\nThen enter your Worker hostname in Settings → Connection.</string>
+    <string name="welcome_open_guide">Open guide</string>
+    <string name="welcome_later">Later</string>
 </resources>

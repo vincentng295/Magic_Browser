@@ -1,4 +1,4 @@
-# Serverless Browser (Android)
+# Magic Browser (Android)
 
 🌐 **English** | [Tiếng Việt](README_vi.md)
 
@@ -46,7 +46,7 @@ You need a Cloudflare account (the free plan is enough; limit of ~100,000 reques
 
 **Quick deploy (one click):**
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Serverless-Browser/tree/main/worker)
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Magic_Browser/tree/main/worker)
 
 Sign in to Cloudflare, confirm, and the Worker is created from [`worker/`](../worker) (`wrangler.jsonc` + `worker.js`). Then skip to step 3 below to get your hostname.
 

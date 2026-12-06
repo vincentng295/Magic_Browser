@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "VNPTServerlessBrowser"
+rootProject.name = "MagicBrowser"
 include(":app")

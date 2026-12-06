@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Serverless Browser</string>
+    <string name="app_name">Magic Browser</string>
     <string name="engine_status_desc">Trạng thái engine</string>
     <string name="url_hint">Tìm kiếm hoặc nhập địa chỉ</string>
     <string name="reload">Tải lại</string>
@@ -87,6 +87,10 @@
     <string name="vpn_confirm">Hãy xác nhận phiên trong Magic V2Ray</string>
     <string name="vpn_off">Đã tắt chế độ VPN</string>
     <string name="vpn_notif_title">Chế độ VPN</string>
-    <string name="vpn_notif_text">Thiết bị đang đi qua Serverless Browser (Magic V2Ray)</string>
+    <string name="vpn_notif_text">Thiết bị đang đi qua Magic Browser (Magic V2Ray)</string>
     <string name="vpn_notif_stop">Dừng</string>
+    <string name="welcome_title">Chào mừng đến với Magic Browser</string>
+    <string name="welcome_msg">Mặc định app dùng server thử nghiệm dùng chung (http-proxy.thevi917.workers.dev). Vì nhiều người cùng dùng để test nên dễ bị rate limit, và do server của người khác nên không đảm bảo bảo mật cho dữ liệu của bạn.\n\nKhuyên bạn nên tự dựng server riêng (miễn phí trên Cloudflare Workers). Hướng dẫn xem tại:\n%1$s\n\nSau đó nhập hostname Worker của bạn trong Cài đặt → Kết nối.</string>
+    <string name="welcome_open_guide">Xem hướng dẫn</string>
+    <string name="welcome_later">Để sau</string>
 </resources>

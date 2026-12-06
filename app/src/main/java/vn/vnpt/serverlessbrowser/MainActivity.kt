@@ -117,9 +117,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun ensureCa(pem: String) {
         if (caInstalled(pem)) return
-        AlertDialog.Builder(this).setTitle("Cài chứng chỉ VNPT")
+        AlertDialog.Builder(this).setTitle("Cài chứng chỉ Magic Browser")
             .setMessage("Để giữ nguyên địa chỉ gốc (https://example.com) cho mọi trang, trình duyệt cần cài CA cục bộ.\n\n" +
-                "Khóa riêng nằm trong máy, không rời thiết bị.\n\nBấm Tiếp tục: file vnpt-ca.crt được lưu vào Downloads, " +
+                "Khóa riêng nằm trong máy, không rời thiết bị.\n\nBấm Tiếp tục: file magic-ca.crt được lưu vào Downloads, " +
                 "rồi vào Cài đặt > Bảo mật > Mã hóa & thông tin xác thực > Cài chứng chỉ > Chứng chỉ CA.")
             .setCancelable(false)
             .setPositiveButton("Tiếp tục") { _, _ ->
@@ -130,14 +130,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveToDownloads(pem: String) {
         val v = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "vnpt-ca.crt")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "magic-ca.crt")
             put(MediaStore.MediaColumns.MIME_TYPE, "application/x-x509-ca-cert")
             if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Download")
         }
         val uri = contentResolver.insert(
             if (Build.VERSION.SDK_INT >= 29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Files.getContentUri("external"), v) ?: return
         contentResolver.openOutputStream(uri)?.use { it.write(pem.toByteArray()) }
-        Toast.makeText(this, "Đã lưu Downloads/vnpt-ca.crt", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Đã lưu Downloads/magic-ca.crt", Toast.LENGTH_LONG).show()
     }
 
     override fun onResume() {

@@ -1,5 +1,5 @@
 {
-  "name": "vnpt-serverless-browser",
+  "name": "magic-browser",
   "main": "worker.js",
   "compatibility_date": "2025-06-01"
 }

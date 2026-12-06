@@ -1,4 +1,4 @@
-# Serverless Browser (Android)
+# Magic Browser (Android)
 
 🌐 [English](README.md) | **Tiếng Việt**
 
@@ -46,7 +46,7 @@ Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.0
 
 **Deploy nhanh (1 click):**
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Serverless-Browser/tree/main/worker)
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Magic_Browser/tree/main/worker)
 
 Đăng nhập Cloudflare, xác nhận, Worker sẽ được tạo từ thư mục [`worker/`](../worker) (`wrangler.jsonc` + `worker.js`). Sau đó làm tiếp từ bước 3 bên dưới để lấy hostname.
 

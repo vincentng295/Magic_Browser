@@ -1,4 +1,4 @@
-name: Build Serverless Browser
+name: Build Magic Browser
 
 on:
   push:
@@ -97,12 +97,12 @@ jobs:
         run: |
           mkdir -p dist
           f=$(ls app/build/outputs/apk/release/*.apk | head -n1)
-          if [ "${{ steps.ks.outputs.signed }}" = "true" ]; then n=VNPT-Serverless-Browser.apk; else n=VNPT-Serverless-Browser-unsigned.apk; fi
+          if [ "${{ steps.ks.outputs.signed }}" = "true" ]; then n=Magic-Browser.apk; else n=Magic-Browser-unsigned.apk; fi
           cp "$f" "dist/$n"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: VNPT-Serverless-Browser
+          name: Magic-Browser
           path: dist/*.apk
 
       - name: GitHub Release

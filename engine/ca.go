@@ -48,7 +48,7 @@ func loadOrCreateCA(dir string) (*localCA, error) {
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 100))
 	tpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "VNPT Serverless Browser Local CA", Organization: []string{"VNPT Serverless Browser"}},
+		Subject:               pkix.Name{CommonName: "Magic Browser Local CA", Organization: []string{"Magic Browser"}},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(10, 0, 0),
 		IsCA:                  true,
