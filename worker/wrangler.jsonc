@@ -1,0 +1,5 @@
+{
+  "name": "vnpt-serverless-browser",
+  "main": "worker.js",
+  "compatibility_date": "2025-06-01"
+}

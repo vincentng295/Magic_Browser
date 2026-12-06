@@ -43,6 +43,15 @@ Worker của mình cho người khác, họ cũng đang đặt toàn bộ dữ l
 
 ## Tự dựng Worker riêng
 Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.000 request/ngày).
+
+**Deploy nhanh (1 click):**
+
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Serverless-Browser/tree/main/worker)
+
+Đăng nhập Cloudflare, xác nhận, Worker sẽ được tạo từ thư mục [`worker/`](../worker) (`wrangler.jsonc` + `worker.js`). Sau đó làm tiếp từ bước 3 bên dưới để lấy hostname.
+
+**Hoặc deploy thủ công:**
+
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, đặt tên (ví dụ `my-proxy`) → **Deploy**.
 2. Bấm **Edit code**, xoá code mẫu, dán toàn bộ nội dung [`worker/worker.js`](../worker/worker.js) → **Deploy**.
    Một Worker phục vụ cả hai chế độ. Compat: hỗ trợ WebSocket, giữ nguyên redirect/cookie (cần để đăng nhập hoạt động) và bỏ các header lộ WebView/proxy.

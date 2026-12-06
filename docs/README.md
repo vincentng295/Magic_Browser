@@ -43,6 +43,15 @@ your own Worker with others, they are putting all of their browsing data in your
 
 ## Deploy your own Worker
 You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day).
+
+**Quick deploy (one click):**
+
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Serverless-Browser/tree/main/worker)
+
+Sign in to Cloudflare, confirm, and the Worker is created from [`worker/`](../worker) (`wrangler.jsonc` + `worker.js`). Then skip to step 3 below to get your hostname.
+
+**Or deploy manually:**
+
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, pick a name (e.g. `my-proxy`) → **Deploy**.
 2. Click **Edit code**, delete the sample code, paste the entire contents of [`worker/worker.js`](../worker/worker.js) → **Deploy**.
    One Worker serves both modes. Compat: supports WebSocket, preserves redirects/cookies (required for sign-in to work) and strips headers that reveal the WebView/proxy.
