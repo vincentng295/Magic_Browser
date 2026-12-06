@@ -333,6 +333,12 @@ class MainActivity : AppCompatActivity() {
                 if (!isNewTabUrl(u)) tab.ntp = false
                 if (tab === cur) { setUrlText(tab.url); updateStar(); showBars() }
             }
+            // SPA đổi URL bằng history.pushState: không có onPageStarted/Finished, nên cập nhật ở đây
+            override fun doUpdateVisitedHistory(v: WebView, u: String, isReload: Boolean) {
+                if (isNewTabUrl(u)) return
+                tab.url = u
+                if (tab === cur) { if (!urlBar.hasFocus()) setUrlText(u); updateStar() }
+            }
             override fun onPageFinished(v: WebView, u: String) {
                 if (isNewTabUrl(u)) { tab.url = ""; tab.title = "Tab mới" }
                 else { tab.url = u; tab.title = v.title ?: u; store.addHistory(tab.title, u) }

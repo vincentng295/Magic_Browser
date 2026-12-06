@@ -143,6 +143,11 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	for k, v := range resp.Header { // Location, Set-Cookie... giữ nguyên
 		w.Header()[k] = v
 	}
+	// Phản hồi không khai báo cache: WebView có thể tự cache theo heuristic và trả dữ liệu cũ cho
+	// fetch/XHR của SPA. no-cache = vẫn cache nhưng luôn kiểm tra lại (ETag/Last-Modified -> 304 nhẹ).
+	if w.Header().Get("Cache-Control") == "" && w.Header().Get("Expires") == "" {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	w.WriteHeader(resp.StatusCode)
 	fl, _ := w.(http.Flusher)
 	buf := make([]byte, 32<<10)
