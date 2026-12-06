@@ -54,7 +54,7 @@
     <string name="label_connection">Kết nối</string>
     <string name="mode_compat_info">Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, nhưng chủ Worker thấy toàn bộ nội dung.</string>
     <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Không vào được site nằm sau Cloudflare, và dễ bị Google chặn đăng nhập hơn.</string>
-    <string name="field_forced_ip">IP ép cố định</string>
+    <string name="field_forced_ip">IP ép cố định hoặc domain</string>
     <string name="field_secret">Worker secret (Blind, tùy chọn)</string>
     <string name="settings">Cài đặt</string>
     <string name="engine_unknown">không xác định (không phải Chromium?)</string>

@@ -70,6 +70,8 @@ Notes when self-hosting:
   and consider adding a secret key check (header/token) to `worker.js` if you worry about abuse.
 - Google sign-in may still be blocked: Cloudflare's egress IPs are datacenter IPs and the WebView may be fingerprinted.
 
+**Forced IP can also be a domain** (for example a host that your carrier whitelists, such as `api24-normal.tiktokv.com`). The engine resolves it itself: the app reads the DNS servers of the real (non-VPN) network from `ConnectivityManager`, hands them to the engine (`SetSystemDNS`), and the engine sends UDP/53 queries straight to them (pure-Go resolver, no system resolver/netd). The result is cached for 60 s. There is no fallback to a public DNS, so the lookup never leaves the carrier's DNS. The domain must resolve to a Cloudflare address, otherwise the Worker is unreachable.
+
 ## Material You (Monet) UI
 Material 3 + Dynamic Color: on Android 12+ the entire UI (address bar, bottom bar, dialogs, settings, tab grid,
 New Tab page) takes its colors from the wallpaper; Android < 12 uses a fallback blue palette (`res/values*/colors.xml`).

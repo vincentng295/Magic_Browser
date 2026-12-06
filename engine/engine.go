@@ -21,6 +21,9 @@ const (
 
 type core struct {
 	workerHost, forcedIP, dohIP string
+	fmu                         sync.Mutex // guards fip/fexp: the resolved forced host (resolve.go)
+	fip                         string
+	fexp                        time.Time
 	secret                      string
 	mode                        int
 	host                        string

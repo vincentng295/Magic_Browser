@@ -64,7 +64,7 @@ func cfKey(host string) string { return strings.ToLower(strings.TrimSuffix(host,
 func (e *core) newDoHClient() *http.Client {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, "tcp", e.dohIP+":443")
+			return e.dialForced(ctx, "443")
 		},
 		TLSClientConfig:     &tls.Config{ServerName: "dns.cloudflare.com", MinVersion: tls.VersionTLS12},
 		MaxIdleConnsPerHost: 4,
@@ -191,7 +191,7 @@ func (e *core) dialECHHost(ctx context.Context, host string, protos []string) (n
 		if len(info.ech) == 0 {
 			return nil, fmt.Errorf("%s is behind Cloudflare but publishes no ECH config (refused: its name would leak)", host)
 		}
-		raw, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", e.forcedIP+":443")
+		raw, err := e.dialForced(ctx, "443")
 		if err != nil {
 			return nil, err
 		}
@@ -240,7 +240,7 @@ func HostNoECH(host string) bool {
 // The SNI is visible to the network: the app marks these pages with a warning on the padlock.
 func (e *core) serveCFRaw(c net.Conn, br io.Reader, hostport string) {
 	t0 := time.Now()
-	up, err := (&net.Dialer{Timeout: 10 * time.Second}).Dial("tcp", e.forcedIP+":443")
+	up, err := e.dialForced(context.Background(), "443")
 	if err != nil {
 		logf("DIRECT CONNECT %s FAIL %v (%dms)", hostport, err, ms(t0))
 		msg := e.pageErr(hostport, err)

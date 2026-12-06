@@ -54,7 +54,7 @@
     <string name="label_connection">Connection</string>
     <string name="mode_compat_info">Compat: the app decrypts HTTPS locally and sends it to the Worker. Google sign-in and picky sites work better, but the Worker owner sees all content.</string>
     <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites behind Cloudflare are unreachable, and Google may block sign-in more often.</string>
-    <string name="field_forced_ip">Forced IP</string>
+    <string name="field_forced_ip">Forced IP or domain</string>
     <string name="field_secret">Worker secret (Blind, optional)</string>
     <string name="settings">Settings</string>
     <string name="engine_unknown">unknown (not Chromium?)</string>

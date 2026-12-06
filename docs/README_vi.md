@@ -70,6 +70,8 @@ Lưu ý khi tự vận hành:
   và cân nhắc thêm kiểm tra khoá bí mật (header/token) vào `worker.js` nếu lo bị lạm dụng.
 - Đăng nhập Google có thể vẫn bị chặn: IP thoát của Cloudflare là IP datacenter và WebView có thể bị nhận diện.
 
+**IP ép cố định cũng có thể là domain** (ví dụ host được nhà mạng whitelist như `api24-normal.tiktokv.com`). Engine tự resolve: app đọc DNS của mạng thật (không phải VPN) từ `ConnectivityManager`, đưa cho engine (`SetSystemDNS`), engine gửi UDP/53 thẳng tới các DNS đó (resolver thuần Go, không qua resolver hệ thống/netd). Kết quả được cache 60 giây. Không có fallback sang DNS công cộng nên truy vấn không rời khỏi DNS của nhà mạng. Domain phải resolve ra địa chỉ Cloudflare, nếu không Worker sẽ không truy cập được.
+
 ## Giao diện Material You (Monet)
 Material 3 + Dynamic Color: trên Android 12+ toàn bộ UI (thanh địa chỉ, thanh dưới, dialog, cài đặt, lưới tab,
 trang Tab mới) lấy màu từ hình nền; Android < 12 dùng bảng màu xanh dự phòng (`res/values*/colors.xml`).

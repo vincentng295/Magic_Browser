@@ -254,7 +254,13 @@ func (e *core) vpnDial(host string, port int) (net.Conn, string, error) {
 			logf("VPN    %s DNS check failed (%v), using the Worker", net.JoinHostPort(host, ps), cerr)
 		} else if info.cf {
 			// Cloudflare routes by SNI / Host, so any Cloudflare IP serves any Cloudflare site: use the pinned static IP.
-			c, err := direct(net.JoinHostPort(e.forcedIP, ps))
+			fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
+			fip, ferr := e.forcedAddr(fctx)
+			fcancel()
+			if ferr != nil {
+				return nil, "cloudflare", ferr
+			}
+			c, err := direct(net.JoinHostPort(fip, ps))
 			return c, "cloudflare", err
 		}
 	}

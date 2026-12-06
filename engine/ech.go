@@ -19,7 +19,7 @@ func (e *core) fetchECH(ctx context.Context) ([]byte, time.Duration, error) {
 	q := buildDNSQuery(e.workerHost, 65)
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, "tcp", e.dohIP+":443")
+			return e.dialForced(ctx, "443")
 		},
 		TLSClientConfig: &tls.Config{ServerName: "dns.cloudflare.com", MinVersion: tls.VersionTLS12},
 	}
@@ -140,7 +140,7 @@ func (e *core) dialWorker(ctx context.Context, protos []string) (*tls.Conn, erro
 		if err != nil {
 			return nil, err
 		}
-		raw, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", e.forcedIP+":443")
+		raw, err := e.dialForced(ctx, "443")
 		if err != nil {
 			return nil, err
 		}
