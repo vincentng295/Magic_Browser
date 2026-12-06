@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0F5FA6</color>
     <color name="md_primary">#0F5FA6</color><color name="md_on_primary">#FFFFFF</color>
     <color name="md_primary_container">#D2E4FF</color><color name="md_on_primary_container">#001C37</color>
     <color name="md_secondary">#535F70</color><color name="md_on_secondary">#FFFFFF</color>
