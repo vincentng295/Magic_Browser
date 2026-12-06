@@ -269,6 +269,20 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	target := net.JoinHostPort(host, port)
 
+	// Cloudflare-hosted HTTPS sites cannot go through the Worker: serve them directly (pinned IP + ECH).
+	if connect && port == "443" {
+		cctx, ccancel := context.WithTimeout(context.Background(), 8*time.Second)
+		info, cerr := e.classify(cctx, host)
+		ccancel()
+		if cerr == nil && info.cf {
+			e.serveCFDirect(c, req.Host, host, info)
+			return
+		}
+		if cerr != nil {
+			logf("BLIND  %-7s %s DNS check failed (%v), using the Worker", kind, target, cerr)
+		}
+	}
+
 	t0 := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	up, err := e.dialTunnel(ctx, host, port)

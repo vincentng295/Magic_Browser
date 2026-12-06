@@ -861,8 +861,8 @@ class MainActivity : AppCompatActivity() {
         Executors.newSingleThreadExecutor().execute {
             try {
                 val port = Engine.start(filesDir.absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
-                // Blind mode has no local CA: the WebView validates the real site certificates itself
-                caCert = if (mode == 0) parseCa(Engine.caCertPEM()) else null
+                // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Cloudflare-hosted sites
+                caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for Cloudflare-hosted sites (served directly)
                 proxyPort = port
                 proxyHost = Engine.proxyHost()
                 val err = Engine.probe()

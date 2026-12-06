@@ -24,6 +24,10 @@ type core struct {
 	secret                      string
 	mode                        int
 	host                        string
+	dohc                        *http.Client
+	dt                          *http.Transport // direct-to-Cloudflare transport (Blind mode, Cloudflare-hosted sites)
+	cfMu                        sync.Mutex
+	cfCache                     map[string]*cfInfo
 	ca                          *localCA
 	rt                          *http.Transport
 	ln                          net.Listener
@@ -69,15 +73,27 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 	if mode != modeCompat && mode != modeBlind {
 		return 0, errors.New("unknown mode")
 	}
-	var ca *localCA // only Compat mode needs a local CA
-	if mode == modeCompat {
-		var err error
-		if ca, err = loadOrCreateCA(dir); err != nil {
-			return 0, err
-		}
+	// The local CA is used by Compat mode, and by Blind mode for Cloudflare-hosted sites (served directly with ECH).
+	ca, err := loadOrCreateCA(dir)
+	if err != nil {
+		return 0, err
 	}
 	// DoH shares the Worker's IP, so no additional IP is exposed
 	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: forcedIP, ca: ca, mode: mode, secret: secret}
+	e.cfCache = map[string]*cfInfo{}
+	e.dohc = e.newDoHClient()
+	e.dt = &http.Transport{
+		ForceAttemptHTTP2:   true,
+		MaxIdleConnsPerHost: 16,
+		IdleConnTimeout:     90 * time.Second,
+		DialTLSContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			h := addr
+			if hh, _, err := net.SplitHostPort(addr); err == nil {
+				h = hh
+			}
+			return e.dialECHHost(ctx, h, []string{"h2", "http/1.1"})
+		},
+	}
 	e.rt = &http.Transport{
 		ForceAttemptHTTP2:   true,
 		MaxIdleConnsPerHost: 16,
@@ -108,11 +124,13 @@ func Stop() {
 	if cur != nil {
 		cur.ln.Close()
 		cur.rt.CloseIdleConnections()
+		cur.dt.CloseIdleConnections()
+		cur.dohc.CloseIdleConnections()
 		cur = nil
 	}
 }
 
-// CACertPEM: for the user to install into Android. Empty in Blind mode (no local CA).
+// CACertPEM: the local CA the app trusts inside its WebView (Compat mode, and Cloudflare-hosted sites in Blind mode).
 func CACertPEM() string {
 	if cur == nil || cur.ca == nil {
 		return ""

@@ -21,8 +21,8 @@ Nếu tên khác, xem file engine.aar (classes.jar) để chỉnh.
 | Cách hoạt động | App giải mã HTTPS cục bộ (CA cục bộ) rồi gửi từng request cho Worker để Worker tải trang | TLS đi thẳng từ trình duyệt tới trang đích; Worker chỉ là TCP relay thô (WebSocket ↔ TCP) |
 | Chủ Worker thấy gì | **Tất cả**: URL, nội dung, cookie, mật khẩu | Chỉ `host:port` đích, thời điểm và dung lượng. Trang `http://` thuần thì thấy bản rõ |
 | Đăng nhập Google, site khó tính | Chạy tốt hơn (đã lọc header WebView/proxy) | Có thể bị chặn (không sửa được header bên trong TLS) |
-| Site nằm sau Cloudflare | Vào được | **Không vào được** (Worker không mở socket tới site Cloudflare; app báo 502) |
-| CA cục bộ | Có dùng (chỉ tin trong app) | Không dùng |
+| Site nằm sau Cloudflare | Vào được | Vào được **nếu site có ECH**: engine nhận biết IP Cloudflare qua DoH, bỏ qua Worker và kết nối thẳng tới IP cố định kèm ECH (site không có ECH bị từ chối, báo 502) |
+| CA cục bộ | Có dùng (chỉ tin trong app) | Chỉ dùng cho site Cloudflare (đi trực tiếp, Worker không thấy) |
 
 Cả hai chế độ đều kết nối tới Worker bằng TLS 1.3 + ECH với IP ép cố định và chặn kết nối (fail-closed) nếu không có ECH.
 Dùng **Blind** khi không hoàn toàn tin Worker (kể cả Worker của người khác); chỉ dùng **Compat** với Worker của chính bạn.
