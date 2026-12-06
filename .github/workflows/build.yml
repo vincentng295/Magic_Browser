@@ -52,7 +52,7 @@ jobs:
           KEY_ALIAS="$(get MV_KEY_ALIAS)"
           KEYSTORE_B64="$(get MV_KEYSTORE_BASE64)"
           for v in KEY_PASSWORD KEYSTORE_PASSWORD KEY_ALIAS KEYSTORE_B64; do
-            [ -n "${!v}" ] || { echo "::error::MV2R_KEYSTORE.env thiếu giá trị cho $v"; exit 1; }
+            [ -n "${!v}" ] || { echo "::error::MV2R_KEYSTORE.env is missing a value for $v"; exit 1; }
           done
 
           echo "::add-mask::$KEY_PASSWORD"

@@ -152,14 +152,14 @@ class MainActivity : AppCompatActivity() {
 
         // --- Top bar: [home] [ (status) address (reload) ] ---
         status = ImageView(this).apply {
-            setPadding(dp(14), dp(12), dp(6), dp(12)); contentDescription = "Trạng thái engine"
+            setPadding(dp(14), dp(12), dp(6), dp(12)); contentDescription = getString(R.string.engine_status_desc)
             setOnClickListener { showEngineInfo() }
         }
         urlBar = EditText(this).apply {
             background = null; textSize = 15f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(); setPadding(dp(4), dp(8), dp(4), dp(8))
-            hint = "Tìm kiếm hoặc nhập địa chỉ"; imeOptions = EditorInfo.IME_ACTION_GO
+            hint = getString(R.string.url_hint); imeOptions = EditorInfo.IME_ACTION_GO
             setSelectAllOnFocus(true)
             setOnEditorActionListener { _, _, _ -> go(text.toString()); true }
             setOnFocusChangeListener { _, f -> if (!f) hideSuggestions() }
@@ -168,21 +168,21 @@ class MainActivity : AppCompatActivity() {
         urlPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         urlPill.addView(status, LinearLayout.LayoutParams(dp(44), dp(48)))
         urlPill.addView(urlBar, LinearLayout.LayoutParams(0, -2, 1f))
-        urlPill.addView(iconBtn(R.drawable.ic_refresh, "Tải lại") { cur?.web?.reload() }, LinearLayout.LayoutParams(dp(44), dp(48)))
+        urlPill.addView(iconBtn(R.drawable.ic_refresh, getString(R.string.reload)) { cur?.web?.reload() }, LinearLayout.LayoutParams(dp(44), dp(48)))
 
         topBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(6), dp(12), dp(6)) }
-        topBar.addView(iconBtn(R.drawable.ic_home, "Trang chủ") { go(store.home) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        topBar.addView(iconBtn(R.drawable.ic_home, getString(R.string.home)) { go(store.home) }, LinearLayout.LayoutParams(dp(48), dp(48)))
         topBar.addView(urlPill, LinearLayout.LayoutParams(0, dp(48), 1f))
 
         progress = LinearProgressIndicator(this).apply { max = 100; trackThickness = dp(3); visibility = View.GONE }
 
         findBar = LinearLayout(this).apply { visibility = View.GONE; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(8), 0) }
-        findInput = EditText(this).apply { hint = "Tìm trong trang"; background = null; setSingleLine() }
+        findInput = EditText(this).apply { hint = getString(R.string.find_in_page); background = null; setSingleLine() }
         findInput.doAfterTextChanged { cur?.web?.findAllAsync(it?.toString() ?: "") }
         findBar.addView(findInput, LinearLayout.LayoutParams(0, -2, 1f))
-        findBar.addView(iconBtn(R.drawable.ic_arrow_up, "Kết quả trước") { cur?.web?.findNext(false) }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        findBar.addView(iconBtn(R.drawable.ic_arrow_down, "Kết quả sau") { cur?.web?.findNext(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        findBar.addView(iconBtn(R.drawable.ic_close, "Đóng") { closeFind() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        findBar.addView(iconBtn(R.drawable.ic_arrow_up, getString(R.string.find_prev)) { cur?.web?.findNext(false) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        findBar.addView(iconBtn(R.drawable.ic_arrow_down, getString(R.string.find_next)) { cur?.web?.findNext(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        findBar.addView(iconBtn(R.drawable.ic_close, getString(R.string.close)) { closeFind() }, LinearLayout.LayoutParams(dp(48), dp(48)))
 
         // Suggestion list (local bookmarks + history, no network calls outside the engine)
         suggestList = ListView(this).apply { visibility = View.GONE; divider = null }
@@ -206,8 +206,8 @@ class MainActivity : AppCompatActivity() {
             addView(tabBtn, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }
         listOf(
-            iconBtn(R.drawable.ic_arrow_back, "Quay lại") { cur?.web?.let { if (it.canGoBack()) it.goBack() } },
-            iconBtn(R.drawable.ic_arrow_forward, "Tiến") { cur?.web?.let { if (it.canGoForward()) it.goForward() } },
+            iconBtn(R.drawable.ic_arrow_back, getString(R.string.back)) { cur?.web?.let { if (it.canGoBack()) it.goBack() } },
+            iconBtn(R.drawable.ic_arrow_forward, getString(R.string.forward)) { cur?.web?.let { if (it.canGoForward()) it.goForward() } },
             starBtn, tabCell,
             iconBtn(R.drawable.ic_more_vert, "Menu") { showMenu(it) }
         ).forEach { bottomBar.addView(it, LinearLayout.LayoutParams(0, dp(56), 1f)) }
@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity() {
                         addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null
                     }
                     startActivity(i)
-                } catch (e: Exception) { toast("Không mở được liên kết này") }
+                } catch (e: Exception) { toast(getString(R.string.err_open_link)) }
                 return true
             }
             override fun onPageStarted(v: WebView, u: String, f: Bitmap?) {
@@ -348,7 +348,7 @@ class MainActivity : AppCompatActivity() {
                 if (tab === cur) { if (!urlBar.hasFocus()) setUrlText(u); updateStar() }
             }
             override fun onPageFinished(v: WebView, u: String) {
-                if (isNewTabUrl(u)) { tab.url = ""; tab.title = "Tab mới" }
+                if (isNewTabUrl(u)) { tab.url = ""; tab.title = getString(R.string.new_tab) }
                 else { tab.url = u; tab.title = v.title ?: u; store.addHistory(tab.title, u) }
                 if (tab === cur) { setUrlText(tab.url); updateStar() }
             }
@@ -388,17 +388,17 @@ class MainActivity : AppCompatActivity() {
             override fun onPermissionRequest(r: PermissionRequest) {
                 val need = mutableListOf<String>(); val grant = mutableListOf<String>(); val label = mutableListOf<String>()
                 for (res in r.resources) when (res) {
-                    PermissionRequest.RESOURCE_VIDEO_CAPTURE -> { need += Manifest.permission.CAMERA; grant += res; label += "camera" }
-                    PermissionRequest.RESOURCE_AUDIO_CAPTURE -> { need += Manifest.permission.RECORD_AUDIO; grant += res; label += "micro" }
+                    PermissionRequest.RESOURCE_VIDEO_CAPTURE -> { need += Manifest.permission.CAMERA; grant += res; label += getString(R.string.perm_camera) }
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE -> { need += Manifest.permission.RECORD_AUDIO; grant += res; label += getString(R.string.perm_mic) }
                 }
                 if (need.isEmpty()) { r.deny(); return }
-                askPermission("${r.origin.host} muốn dùng ${label.joinToString(" và ")}", need, false) { ok ->
+                askPermission(getString(R.string.perm_use, r.origin.host, label.joinToString(getString(R.string.perm_sep))), need, false) { ok ->
                     if (ok) r.grant(grant.toTypedArray()) else r.deny()
                 }
             }
             // Location
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
-                askPermission("$origin muốn biết vị trí của bạn",
+                askPermission(getString(R.string.perm_location, origin),
                     listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), true) { ok ->
                     cb.invoke(origin, ok, false)
                 }
@@ -415,8 +415,8 @@ class MainActivity : AppCompatActivity() {
     private fun isNewTabUrl(u: String) = u.isBlank() || u.startsWith("data:") || u == "about:blank"
 
     private fun loadNewTabPage(tab: Tab) {
-        tab.url = ""; tab.title = "Tab mới"; tab.ntp = true
-        tab.web.loadDataWithBaseURL(null, NewTabPage.html(store, pal), "text/html", "utf-8", null)
+        tab.url = ""; tab.title = getString(R.string.new_tab); tab.ntp = true
+        tab.web.loadDataWithBaseURL(null, NewTabPage.html(store, pal, getString(R.string.url_hint)), "text/html", "utf-8", null)
         if (tab === cur) setUrlText("")
     }
 
@@ -498,8 +498,8 @@ class MainActivity : AppCompatActivity() {
         val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val dlg = MaterialAlertDialogBuilder(this).setTitle("Tab")
             .setView(ScrollView(this).apply { addView(grid) })
-            .setPositiveButton("+ Tab mới") { _, _ -> newTab(null) }
-            .setNegativeButton("Đóng", null).create()
+            .setPositiveButton(getString(R.string.new_tab_plus)) { _, _ -> newTab(null) }
+            .setNegativeButton(getString(R.string.close), null).create()
         var fill: () -> Unit = {}
         fill = {
             grid.removeAllViews()
@@ -513,13 +513,13 @@ class MainActivity : AppCompatActivity() {
                 }
                 val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 head.addView(TextView(this).apply {
-                    text = t.title.ifBlank { "Tab mới" }; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; textSize = 12f
+                    text = t.title.ifBlank { getString(R.string.new_tab) }; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; textSize = 12f
                     setTextColor(if (t === cur) pal.onSecondaryContainer else pal.onSurface); setPadding(dp(4), 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 head.addView(ImageView(this).apply {
                     setImageResource(R.drawable.ic_close); setPadding(dp(6), dp(6), dp(6), dp(6))
                     imageTintList = ColorStateList.valueOf(pal.onSurfaceVariant); background = ripple()
-                    contentDescription = "Đóng tab"; setOnClickListener { closeTab(t); fill() }
+                    contentDescription = getString(R.string.close_tab); setOnClickListener { closeTab(t); fill() }
                 }, LinearLayout.LayoutParams(dp(28), dp(28)))
                 card.addView(head)
                 card.addView(ImageView(this).apply {
@@ -614,31 +614,31 @@ class MainActivity : AppCompatActivity() {
         val t = cur ?: return
         if (!t.url.startsWith("http")) return
         val added = store.toggleBookmark(t.title, t.url)
-        toast(if (added) "Đã thêm bookmark" else "Đã bỏ bookmark")
+        toast(if (added) getString(R.string.bookmark_added) else getString(R.string.bookmark_removed))
         updateStar()
     }
 
     private fun showBookmarks() {
         val l = store.bookmarks()
-        showList("Bookmark (giữ để xóa)", l.map { it.title + "\n" + it.url }, "Chưa có bookmark",
+        showList(getString(R.string.bookmarks_title), l.map { it.title + "\n" + it.url }, getString(R.string.bookmarks_empty),
             { go(l[it].url) }, { store.removeBookmark(l[it].url); updateStar() })
     }
 
     private fun showHistory() {
         val l = store.history()
-        showList("Lịch sử (giữ để xóa)", l.map { it.title + "\n" + it.url }, "Chưa có lịch sử",
+        showList(getString(R.string.history_title), l.map { it.title + "\n" + it.url }, getString(R.string.history_empty),
             { go(l[it].url) }, { store.removeHistory(l[it].url) },
-            "Xóa hết" to { store.clearHistory(); toast("Đã xóa lịch sử") })
+            getString(R.string.clear_all) to { store.clearHistory(); toast(getString(R.string.history_cleared)) })
     }
 
     private fun showDownloads() {
         val done = store.downloads()
         val run = running.toList()
         val labels = run.map { d ->
-            val st = when (d.state) { 2 -> "✗ lỗi"; 1 -> "✓"; else -> if (d.total > 0) "⬇ ${d.done * 100 / d.total}%" else "⬇ ${d.done / 1024} KB" }
+            val st = when (d.state) { 2 -> "✗ " + getString(R.string.dl_error_short); 1 -> "✓"; else -> if (d.total > 0) "⬇ ${d.done * 100 / d.total}%" else "⬇ ${d.done / 1024} KB" }
             "$st  ${d.name}"
         } + done.map { "✓  ${it.title}" }
-        showList("Tải xuống (chạm để mở, giữ để xóa khỏi danh sách)", labels, "Chưa có tải xuống",
+        showList(getString(R.string.downloads_title), labels, getString(R.string.downloads_empty),
             { i ->
                 if (i >= run.size) openDownload(done[i - run.size])
             },
@@ -648,10 +648,10 @@ class MainActivity : AppCompatActivity() {
     private fun openDownload(e: Entry) {
         try {
             val uri = Uri.parse(e.url)
-            if (uri.scheme == "file") { toast("Đã lưu tại: ${uri.path}"); return }
+            if (uri.scheme == "file") { toast(getString(R.string.saved_at, uri.path)); return }
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        } catch (ex: Exception) { toast("Không có ứng dụng để mở file này") }
+        } catch (ex: Exception) { toast(getString(R.string.no_app_open)) }
     }
 
     private fun showList(
@@ -661,7 +661,7 @@ class MainActivity : AppCompatActivity() {
         if (labels.isEmpty() && empty.isNotEmpty()) { toast(empty); return }
         val lv = ListView(this)
         lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-        val b = MaterialAlertDialogBuilder(this).setTitle(title).setView(lv).setNegativeButton("Đóng", null)
+        val b = MaterialAlertDialogBuilder(this).setTitle(title).setView(lv).setNegativeButton(getString(R.string.close), null)
         neutral?.let { n -> b.setNeutralButton(n.first) { _, _ -> n.second() } }
         val d = b.create()
         lv.setOnItemClickListener { _, _, i, _ -> d.dismiss(); onClick(i) }
@@ -672,17 +672,17 @@ class MainActivity : AppCompatActivity() {
     // ============================== Menu / settings ==============================
     private fun showMenu(anchor: View) {
         val m = PopupMenu(this, anchor)
-        m.menu.add(0, 1, 0, "Tab mới")
+        m.menu.add(0, 1, 0, getString(R.string.new_tab))
         m.menu.add(0, 2, 0, "Bookmark")
-        m.menu.add(0, 3, 0, "Lịch sử")
-        m.menu.add(0, 11, 0, "Tải xuống")
-        m.menu.add(0, 4, 0, "Tìm trong trang")
+        m.menu.add(0, 3, 0, getString(R.string.menu_history))
+        m.menu.add(0, 11, 0, getString(R.string.menu_downloads))
+        m.menu.add(0, 4, 0, getString(R.string.find_in_page))
         m.menu.add(0, 5, 0, "Trang desktop").apply { isCheckable = true; isChecked = store.desktop }
-        m.menu.add(0, 6, 0, "Chia sẻ")
-        m.menu.add(0, 7, 0, "Trang chủ")
-        m.menu.add(0, 8, 0, "Cài đặt")
-        m.menu.add(0, 9, 0, "Xóa dữ liệu duyệt web")
-        m.menu.add(0, 10, 0, "Thông tin engine")
+        m.menu.add(0, 6, 0, getString(R.string.menu_share))
+        m.menu.add(0, 7, 0, getString(R.string.home))
+        m.menu.add(0, 8, 0, getString(R.string.settings))
+        m.menu.add(0, 9, 0, getString(R.string.menu_clear_data))
+        m.menu.add(0, 10, 0, getString(R.string.menu_engine_info))
         m.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> newTab(null)
@@ -692,7 +692,7 @@ class MainActivity : AppCompatActivity() {
                 4 -> { findBar.visibility = View.VISIBLE; findInput.requestFocus() }
                 5 -> { store.desktop = !store.desktop; tabs.forEach { t -> applyWeb(t.web) }; cur?.web?.reload() }
                 6 -> cur?.url?.takeIf { u -> u.startsWith("http") }?.let { u ->
-                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), "Chia sẻ"))
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
                 7 -> go(store.home)
                 8 -> showSettings()
@@ -711,14 +711,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun clearData() {
-        MaterialAlertDialogBuilder(this).setTitle("Xóa dữ liệu duyệt web?")
-            .setMessage("Xóa cookie, cache, lưu trữ trang và lịch sử. Bookmark được giữ lại.")
-            .setPositiveButton("Xóa") { _, _ ->
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.clear_data_title))
+            .setMessage(getString(R.string.clear_data_msg))
+            .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 tabs.forEach { it.web.clearCache(true); it.web.clearHistory() }
                 CookieManager.getInstance().removeAllCookies(null)
                 WebStorage.getInstance().deleteAllData()
-                store.clearHistory(); toast("Đã xóa")
-            }.setNegativeButton("Hủy", null).show()
+                store.clearHistory(); toast(getString(R.string.cleared))
+            }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
     private fun showSettings() {
@@ -747,38 +747,33 @@ class MainActivity : AppCompatActivity() {
         }
         fun MaterialButtonToggleGroup.index() = (0 until childCount).indexOfFirst { getChildAt(it).id == checkedButtonId }.coerceAtLeast(0)
 
-        label("Công cụ tìm kiếm")
+        label(getString(R.string.label_search_engine))
         val engineSp = segmented(Store.SEARCH_NAMES, store.searchEngine)
-        label("Giao diện")
-        val darkSp = segmented(listOf("Hệ thống", "Sáng", "Tối"), store.darkMode)
-        val zoomLabel = label("Cỡ chữ: ${store.textZoom}%")
+        label(getString(R.string.label_appearance))
+        val darkSp = segmented(listOf(getString(R.string.theme_system), getString(R.string.theme_light), getString(R.string.theme_dark)), store.darkMode)
+        val zoomLabel = label(getString(R.string.font_size, store.textZoom))
         val zoom = Slider(this).apply {
             valueFrom = 80f; valueTo = 150f; stepSize = 5f
             value = (((store.textZoom.coerceIn(80, 150) - 80) / 5) * 5 + 80).toFloat()
-            addOnChangeListener { _, v, _ -> zoomLabel.text = "Cỡ chữ: ${v.toInt()}%" }
+            addOnChangeListener { _, v, _ -> zoomLabel.text = getString(R.string.font_size, v.toInt()) }
         }.also { box.addView(it) }
-        label("Trang chủ")
-        val home = field("Trang chủ", store.home)
-        label("Kết nối")
+        label(getString(R.string.home))
+        val home = field(getString(R.string.home), store.home)
+        label(getString(R.string.label_connection))
         val modeSp = segmented(Store.MODE_NAMES, store.mode)
         val modeInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)) }
             .also { box.addView(it) }
         fun showModeInfo() {
-            modeInfo.text = if (modeSp.index() == 0)
-                "Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, " +
-                    "nhưng chủ Worker thấy toàn bộ nội dung."
-            else
-                "Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). " +
-                    "Không vào được site nằm sau Cloudflare, và dễ bị Google chặn đăng nhập hơn."
+            modeInfo.setText(if (modeSp.index() == 0) R.string.mode_compat_info else R.string.mode_blind_info)
         }
         showModeInfo()
         modeSp.addOnButtonCheckedListener { _, _, checked -> if (checked) showModeInfo() }
         val worker = field("Worker hostname", store.workerHost)
-        val ip = field("IP ép cố định", store.forcedIp)
-        val secret = field("Worker secret (Blind, tùy chọn)", store.workerSecret)
+        val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
+        val secret = field(getString(R.string.field_secret), store.workerSecret)
 
-        MaterialAlertDialogBuilder(this).setTitle("Cài đặt").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Lưu") { _, _ ->
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.settings)).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
                 val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp ||
                     modeSp.index() != store.mode || secret.text.toString().trim() != store.workerSecret
                 store.workerHost = worker.text.toString().trim()
@@ -794,16 +789,16 @@ class MainActivity : AppCompatActivity() {
                 if (darkChanged) applyNightMode()
                 recolor()
                 if (changed) startEngine()
-            }.setNegativeButton("Hủy", null).show()
+            }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
     private fun showEngineInfo() {
         val pkg = WebViewCompat.getCurrentWebViewPackage(this)
         val cr = Regex("Chrome/([\\d.]+)").find(WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)
-        val msg = "Engine: " + (if (cr != null) "Chromium $cr" else "không xác định (không phải Chromium?)") +
+        val msg = "Engine: " + (if (cr != null) "Chromium $cr" else getString(R.string.engine_unknown)) +
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
             "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: 127.0.0.1:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
-            "Đổi Chromium: Cài đặt > Tùy chọn nhà phát triển > Triển khai WebView."
+            getString(R.string.engine_info_hint)
         MaterialAlertDialogBuilder(this).setTitle("Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
 
@@ -811,7 +806,7 @@ class MainActivity : AppCompatActivity() {
     private fun askPermission(msg: String, perms: List<String>, anyOf: Boolean, cb: (Boolean) -> Unit) {
         fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
         MaterialAlertDialogBuilder(this).setMessage(msg).setCancelable(false)
-            .setPositiveButton("Cho phép") { _, _ ->
+            .setPositiveButton(getString(R.string.allow)) { _, _ ->
                 val missing = perms.filter { !granted(it) }
                 if (missing.isEmpty() || (anyOf && perms.any { granted(it) })) cb(true)
                 else {
@@ -819,7 +814,7 @@ class MainActivity : AppCompatActivity() {
                     permLauncher.launch(missing.toTypedArray())
                 }
             }
-            .setNegativeButton("Từ chối") { _, _ -> cb(false) }.show()
+            .setNegativeButton(getString(R.string.deny)) { _, _ -> cb(false) }.show()
     }
 
     // ============================== Engine ==============================
@@ -838,7 +833,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (err.isNotEmpty()) { setStatus(2); showError(err); return@runOnUiThread }
                     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-                        setStatus(2); showError("WebView không hỗ trợ PROXY_OVERRIDE"); return@runOnUiThread
+                        setStatus(2); showError(getString(R.string.err_proxy_override)); return@runOnUiThread
                     }
                     val cfg = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build() // no DIRECT rule: fail-closed
                     ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
@@ -846,13 +841,13 @@ class MainActivity : AppCompatActivity() {
                         if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
                     }
                 }
-            } catch (e: Exception) { runOnUiThread { setStatus(2); showError(e.message ?: "lỗi") } }
+            } catch (e: Exception) { runOnUiThread { setStatus(2); showError(e.message ?: getString(R.string.err_generic)) } }
         }
     }
 
     private fun showError(m: String) {
-        MaterialAlertDialogBuilder(this).setTitle("Bị chặn (fail-closed)").setMessage(m)
-            .setPositiveButton("Thử lại") { _, _ -> startEngine() }.show()
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.blocked_title)).setMessage(m)
+            .setPositiveButton(getString(R.string.retry)) { _, _ -> startEngine() }.show()
     }
 
     // ============================== Trust local CA ==============================
@@ -875,10 +870,10 @@ class MainActivity : AppCompatActivity() {
 
     // ============================== File download (goes through the engine, does not bypass the proxy) ==============================
     private fun download(u: String, ua: String?, cd: String?, mime: String?) {
-        if (!u.startsWith("http")) { toast("Chưa hỗ trợ tải từ liên kết này"); return }
+        if (!u.startsWith("http")) { toast(getString(R.string.dl_unsupported)); return }
         val name = URLUtil.guessFileName(u, cd, mime)
         val d = Dl(name); running.add(d)
-        toast("Đang tải $name")
+        toast(getString(R.string.dl_started, name))
         Executors.newSingleThreadExecutor().execute {
             try {
                 val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))) as HttpURLConnection
@@ -907,10 +902,10 @@ class MainActivity : AppCompatActivity() {
                 } }
                 d.state = 1
                 store.addDownload(name, saved)
-                runOnUiThread { running.remove(d); toast("Đã tải xong: $name") }
+                runOnUiThread { running.remove(d); toast(getString(R.string.dl_done, name)) }
             } catch (e: Exception) {
                 d.state = 2
-                runOnUiThread { toast("Tải thất bại: ${e.message}") }
+                runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
             }
         }
     }

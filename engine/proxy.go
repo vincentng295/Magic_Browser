@@ -226,7 +226,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 func (e *core) pageErr(host string, err error) string {
 	// Don't leak the Worker URL in the error page
 	m := strings.ReplaceAll(err.Error(), e.workerHost, "VNPT Serverless")
-	return "VNPT Serverless Browser: không thể tải " + host + "\n" + m
+	return "VNPT Serverless Browser: cannot load " + host + "\n" + m
 }
 
 var _ = context.Background

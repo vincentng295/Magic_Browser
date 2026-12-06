@@ -44,7 +44,7 @@ your own Worker with others, they are putting all of their browsing data in your
 ## Deploy your own Worker
 You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day).
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, pick a name (e.g. `my-proxy`) → **Deploy**.
-2. Click **Edit code**, delete the sample code, paste the entire contents of [`worker/worker.js`](/worker/worker.js) → **Deploy**.
+2. Click **Edit code**, delete the sample code, paste the entire contents of [`worker/worker.js`](../worker/worker.js) → **Deploy**.
    One Worker serves both modes. Compat: supports WebSocket, preserves redirects/cookies (required for sign-in to work) and strips headers that reveal the WebView/proxy.
    Blind: a TCP relay on `/_t`. Optionally set `SECRET` at the top of `worker.js` and enter the same value in the app (**Worker secret**), so only you can use the relay.
 3. Your hostname looks like `my-proxy.<account-name>.workers.dev` (see the Worker page → Settings → Domains & Routes).
@@ -66,6 +66,9 @@ Material 3 + Dynamic Color: on Android 12+ the entire UI (address bar, bottom ba
 New Tab page) takes its colors from the wallpaper; Android < 12 uses a fallback blue palette (`res/values*/colors.xml`).
 The launcher icon has a monochrome layer, so it supports Android 13+ themed icons. Default homepage: https://duckduckgo.com/
 (change it in Settings or `Store.HOME_DEFAULT`).
+
+## Languages
+The UI is localized in English (default) and Vietnamese and follows the system language. Strings live in `app/src/main/res/values/strings.xml` and `values-vi/strings.xml`; to add a language, copy `strings.xml` into a new `values-<code>/` folder and translate it.
 
 ## Browser features
 Multiple tabs with a thumbnail grid, a New Tab page (search box + shortcuts), address suggestions (bookmarks/history),

@@ -44,7 +44,7 @@ Worker của mình cho người khác, họ cũng đang đặt toàn bộ dữ l
 ## Tự dựng Worker riêng
 Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.000 request/ngày).
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, đặt tên (ví dụ `my-proxy`) → **Deploy**.
-2. Bấm **Edit code**, xoá code mẫu, dán toàn bộ nội dung [`worker/worker.js`](/worker/worker.js) → **Deploy**.
+2. Bấm **Edit code**, xoá code mẫu, dán toàn bộ nội dung [`worker/worker.js`](../worker/worker.js) → **Deploy**.
    Một Worker phục vụ cả hai chế độ. Compat: hỗ trợ WebSocket, giữ nguyên redirect/cookie (cần để đăng nhập hoạt động) và bỏ các header lộ WebView/proxy.
    Blind: TCP relay ở đường dẫn `/_t`. Có thể đặt `SECRET` ở đầu `worker.js` và nhập cùng giá trị vào app (**Worker secret**) để chỉ mình bạn dùng được relay.
 3. Hostname của bạn có dạng `my-proxy.<tên-tài-khoản>.workers.dev` (xem ở trang Worker → Settings → Domains & Routes).
@@ -66,6 +66,9 @@ Material 3 + Dynamic Color: trên Android 12+ toàn bộ UI (thanh địa chỉ,
 trang Tab mới) lấy màu từ hình nền; Android < 12 dùng bảng màu xanh dự phòng (`res/values*/colors.xml`).
 Icon launcher có lớp monochrome nên hỗ trợ themed icon của Android 13+. Trang chủ mặc định: https://duckduckgo.com/
 (đổi trong Cài đặt hoặc `Store.HOME_DEFAULT`).
+
+## Ngôn ngữ
+Giao diện có tiếng Anh (mặc định) và tiếng Việt, tự theo ngôn ngữ hệ thống. Chuỗi nằm ở `app/src/main/res/values/strings.xml` và `values-vi/strings.xml`; muốn thêm ngôn ngữ, chép `strings.xml` vào thư mục `values-<mã>/` mới rồi dịch.
 
 ## Tính năng trình duyệt
 Đa tab có lưới ảnh thu nhỏ, trang Tab mới (ô tìm kiếm + lối tắt), gợi ý địa chỉ (bookmark/lịch sử),
