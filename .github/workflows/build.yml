@@ -1,4 +1,4 @@
-name: Build VNPT Serverless Browser
+name: Build Serverless Browser
 
 on:
   push:

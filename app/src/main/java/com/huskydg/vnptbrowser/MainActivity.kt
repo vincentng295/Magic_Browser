@@ -769,7 +769,7 @@ class MainActivity : AppCompatActivity() {
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
             "\nProxy: 127.0.0.1:$proxyPort (VNPT engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
             "Đổi Chromium: Cài đặt > Tùy chọn nhà phát triển > Triển khai WebView."
-        MaterialAlertDialogBuilder(this).setTitle("VNPT Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
+        MaterialAlertDialogBuilder(this).setTitle("Serverless Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
 
     // ============================== Quyền (camera/micro/vị trí) ==============================

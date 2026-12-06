@@ -1,4 +1,4 @@
-# VNPT Serverless Browser (Android)
+# Serverless Browser (Android)
 
 ## Build
 1. Cài Go >= 1.26, Android SDK/NDK, `go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init`
