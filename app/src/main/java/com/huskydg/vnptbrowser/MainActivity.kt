@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
@@ -117,6 +118,7 @@ class MainActivity : AppCompatActivity() {
     private var suggestTargets: List<String> = emptyList()
     private var scrollAccum = 0
     private var barsHidden = false
+    private var barsLockUntil = 0L // sau khi ẩn/hiện thanh, bỏ qua sự kiện cuộn do WebView đổi kích thước
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -304,11 +306,12 @@ class MainActivity : AppCompatActivity() {
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
             if (tab !== cur) return@setOnScrollChangeListener
+            if (SystemClock.uptimeMillis() < barsLockUntil) { scrollAccum = 0; return@setOnScrollChangeListener }
             val dy = y - oy
             if (y <= 0) { showBars(); return@setOnScrollChangeListener }
             if (dy * scrollAccum < 0) scrollAccum = 0
             scrollAccum += dy
-            if (scrollAccum > dp(40)) hideBars() else if (scrollAccum < -dp(40)) showBars()
+            if (scrollAccum > dp(64) && y > dp(200)) hideBars() else if (scrollAccum < -dp(64)) showBars()
         }
 
         w.webViewClient = object : WebViewClient() {
@@ -462,12 +465,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showBars() {
         scrollAccum = 0
-        if (barsHidden) { topBar.visibility = View.VISIBLE; bottomBar.visibility = View.VISIBLE; barsHidden = false }
+        if (barsHidden) {
+            barsLockUntil = SystemClock.uptimeMillis() + 600
+            topBar.visibility = View.VISIBLE; bottomBar.visibility = View.VISIBLE; barsHidden = false
+        }
     }
 
     private fun hideBars() {
         scrollAccum = 0
         if (!barsHidden && findBar.visibility != View.VISIBLE && !urlBar.hasFocus()) {
+            barsLockUntil = SystemClock.uptimeMillis() + 600
             topBar.visibility = View.GONE; bottomBar.visibility = View.GONE; barsHidden = true
         }
     }
