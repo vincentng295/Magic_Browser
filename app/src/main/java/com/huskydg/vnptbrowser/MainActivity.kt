@@ -174,7 +174,6 @@ class MainActivity : AppCompatActivity() {
         applyNightMode()
         super.onCreate(s)
         pal = Palette(this)
-        sweepProfiles() // temporary profiles left by a killed app
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -259,6 +258,8 @@ class MainActivity : AppCompatActivity() {
 
         recolor()
         alive = true
+        showLastCrash()
+        container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
         startEngine(reuse = Engine.vpnActive())
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
         if (!store.welcomed) showWelcome()
@@ -543,13 +544,28 @@ class MainActivity : AppCompatActivity() {
         catch (e: Exception) { /* unsupported / already gone */ }
     }
 
+    /** If the previous run crashed, show the saved stack trace so it can be copied and reported. */
+    private fun showLastCrash() {
+        val f = java.io.File(filesDir, App.CRASH_FILE)
+        if (!f.exists()) return
+        val text = try { f.readText() } catch (e: Exception) { "" }
+        f.delete()
+        if (text.isBlank()) return
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.crash_title))
+            .setMessage(text.take(3000))
+            .setPositiveButton(getString(R.string.crash_copy)) { _, _ ->
+                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
+            }.setNegativeButton(getString(R.string.close), null).show()
+    }
+
     private fun sweepProfiles() {
         if (!isolatedSupported()) return
         try {
             val ps = ProfileStore.getInstance()
             val live = tabs.mapNotNull { it.profile }.toSet()
-            for (n in ps.getAllProfileNames()) if (n.startsWith(TMP_PREFIX) && n !in live) try { ps.deleteProfile(n) } catch (e: Exception) { }
-        } catch (e: Exception) { }
+            for (n in ps.getAllProfileNames()) if (n.startsWith(TMP_PREFIX) && n !in live) try { ps.deleteProfile(n) } catch (e: Throwable) { }
+        } catch (e: Throwable) { }
     }
 
     /** Black "mask" look of the bars while an isolated tab is showing; back to the theme colors otherwise. */
@@ -570,6 +586,7 @@ class MainActivity : AppCompatActivity() {
         val tint = ColorStateList.valueOf(if (iso) ISO_SUB else pal.onSurfaceVariant)
         icons.forEach { it.imageTintList = tint }
         container.setBackgroundColor(if (iso) ISO_BG else pal.surface)
+        setStatus(statusKind) // the lock icon keeps its own state color
     }
 
     private fun updateTabBtn() {

@@ -186,4 +186,6 @@
     <string name="isolated_started">Tab độc lập: profile tạm có vân tay riêng, tự xoá khi đóng tab</string>
     <string name="isolated_unsupported">WebView của máy không hỗ trợ profile riêng. Hãy cập nhật "Android System WebView".</string>
     <string name="isolated_desc">Profile tạm có cookie và vân tay riêng. Mọi dữ liệu bị xoá khi bạn đóng tab.</string>
+    <string name="crash_title">Lần trước ứng dụng bị lỗi và thoát</string>
+    <string name="crash_copy">Sao chép</string>
 </resources>
