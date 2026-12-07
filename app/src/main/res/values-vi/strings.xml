@@ -151,6 +151,14 @@
     <string name="cthulhu_on">Đã bật chống dấu vân tay: canvas, audio, WebGL, font, navigator bị làm nhiễu. Một số trang có thể lỗi</string>
     <string name="cthulhu_off">Đã tắt chống dấu vân tay</string>
     <string name="cthulhu_missing">Bản build này chưa có engine chống dấu vân tay (thiếu cthulhu.js trong assets)</string>
+    <string name="cthulhu_enable">Bật chống dấu vân tay</string>
+    <string name="cthulhu_info">Làm nhiễu những gì trang web đọc được để nhận diện thiết bị. Áp dụng cho mọi tab và iframe; trang sẽ tải lại.</string>
+    <string name="cthulhu_safe">Chế độ an toàn</string>
+    <string name="cthulhu_safe_info">Giữ gần giá trị thật, chỉ thêm nhiễu nhỏ. Tắt để chống mạnh hơn (nhưng dễ làm trang lỗi hơn).</string>
+    <string name="cthulhu_modules">Module</string>
+    <string name="cthulhu_experimental">Thử nghiệm</string>
+    <string name="cthulhu_new_fp">Tạo dấu vân tay mới</string>
+    <string name="cthulhu_new_fp_done">Sẽ tạo dấu vân tay mới khi bạn lưu</string>
     <string name="sheet_secure">Kết nối này an toàn</string>
     <string name="sheet_secure_sub">Được mã hoá qua engine. Chạm để xem chi tiết engine.</string>
     <string name="sheet_noech">Đã kết nối, nhưng tên trang web có thể bị nhìn thấy</string>

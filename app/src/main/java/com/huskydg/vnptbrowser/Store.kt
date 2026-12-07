@@ -53,6 +53,14 @@ class Store(ctx: Context) {
         get() = sp.getInt("cthseed", 0).let { s ->
             if (s != 0) s else (1..Int.MAX_VALUE).random().also { sp.edit().putInt("cthseed", it).apply() }
         }
+    /** Safe mode: keeps real values where possible (UA, WebGL renderer) and only adds small noise. */
+    var cthulhuSafe: Boolean
+        get() = sp.getBoolean("cthsafe", true)
+        set(v) = sp.edit().putBoolean("cthsafe", v).apply()
+    /** CthulhuJs cheaters turned off by the user (names like "canvas"). */
+    var cthulhuOff: Set<String>
+        get() = sp.getString("cthoff", null)?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: Cthulhu.DEFAULT_OFF
+        set(v) = sp.edit().putString("cthoff", v.joinToString(",")).apply()
     fun newCthulhuSeed() { sp.edit().putInt("cthseed", (1..Int.MAX_VALUE).random()).apply() }
 
     /** Third-party cookies in WebView (off by default, like Chrome's "blocked"). */

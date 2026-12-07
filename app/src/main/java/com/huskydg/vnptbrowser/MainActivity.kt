@@ -517,7 +517,7 @@ class MainActivity : AppCompatActivity() {
     private fun installCth(t: Tab) {
         t.cth?.remove(); t.cth = null
         if (!store.cthulhu || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val js = Cthulhu.script(this, store.cthulhuSeed, store.desktop, safe = true) ?: return
+        val js = Cthulhu.script(this, store.cthulhuSeed, store.desktop, store.cthulhuSafe, store.cthulhuOff) ?: return
         t.cth = WebViewCompat.addDocumentStartJavaScript(t.web, js, setOf("*"))
     }
 
@@ -770,7 +770,7 @@ class MainActivity : AppCompatActivity() {
         m.menu.add(0, 4, 0, getString(R.string.find_in_page))
         m.menu.add(0, 5, 0, getString(R.string.menu_desktop)).apply { isCheckable = true; isChecked = store.desktop }
         m.menu.add(0, 15, 0, getString(R.string.menu_webrtc)).apply { isCheckable = true; isChecked = store.webrtcGuard }
-        m.menu.add(0, 16, 0, getString(R.string.menu_cthulhu)).apply { isCheckable = true; isChecked = store.cthulhu }
+        m.menu.add(0, 16, 0, getString(R.string.menu_cthulhu) + if (store.cthulhu) "  ✓" else "")
         m.menu.add(0, 6, 0, getString(R.string.menu_share))
         m.menu.add(0, 7, 0, getString(R.string.home))
         m.menu.add(0, 8, 0, getString(R.string.settings))
@@ -788,15 +788,7 @@ class MainActivity : AppCompatActivity() {
                 4 -> { findBar.visibility = View.VISIBLE; findInput.requestFocus() }
                 5 -> { store.desktop = !store.desktop; tabs.forEach { t -> applyWeb(t.web); installCth(t) }; cur?.web?.reload() }
                 15 -> { store.webrtcGuard = !store.webrtcGuard; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload(); toast(getString(if (store.webrtcGuard) R.string.webrtc_on else R.string.webrtc_off)) }
-                16 -> {
-                    if (!Cthulhu.available(this)) { toast(getString(R.string.cthulhu_missing)) }
-                    else {
-                        store.cthulhu = !store.cthulhu
-                        if (store.cthulhu) store.newCthulhuSeed()
-                        tabs.forEach { t -> installCth(t) }; cur?.web?.reload()
-                        toast(getString(if (store.cthulhu) R.string.cthulhu_on else R.string.cthulhu_off))
-                    }
-                }
+                16 -> showCthulhu()
                 6 -> cur?.url?.takeIf { u -> u.startsWith("http") }?.let { u ->
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
@@ -828,6 +820,50 @@ class MainActivity : AppCompatActivity() {
                 WebStorage.getInstance().deleteAllData()
                 store.clearHistory(); toast(getString(R.string.cleared)); after?.invoke()
             }.setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
+    /** Popup for the bundled CthulhuJs engine: master switch, safe mode, per-module switches, new fingerprint. */
+    private fun showCthulhu() {
+        if (!Cthulhu.available(this)) { toast(getString(R.string.cthulhu_missing)); return }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
+        fun note(t: String) = TextView(this).apply {
+            text = t; textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(2), 0, dp(6))
+        }.also { box.addView(it) }
+        fun label(t: String) = TextView(this).apply {
+            text = t; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.primary); setPadding(0, dp(16), 0, dp(4))
+        }.also { box.addView(it) }
+        fun sw(t: String, on: Boolean) = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = t; isChecked = on; textSize = 15f; setTextColor(pal.onSurface)
+        }.also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+
+        val master = sw(getString(R.string.cthulhu_enable), store.cthulhu)
+        note(getString(R.string.cthulhu_info))
+        val safe = sw(getString(R.string.cthulhu_safe), store.cthulhuSafe)
+        note(getString(R.string.cthulhu_safe_info))
+        label(getString(R.string.cthulhu_modules))
+        val off = store.cthulhuOff
+        val mods = Cthulhu.MODULES.filter { !it.experimental }.map { it to sw(it.label, !off.containsAll(it.keys)) }
+        label(getString(R.string.cthulhu_experimental))
+        val exp = Cthulhu.MODULES.filter { it.experimental }.map { it to sw(it.label, !off.containsAll(it.keys)) }
+        val fresh = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+            text = getString(R.string.cthulhu_new_fp)
+        }.also { box.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }) }
+        var reseed = false
+        fresh.setOnClickListener { reseed = true; toast(getString(R.string.cthulhu_new_fp_done)) }
+
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.menu_cthulhu))
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
+                store.cthulhu = master.isChecked
+                store.cthulhuSafe = safe.isChecked
+                store.cthulhuOff = (mods + exp).filter { !it.second.isChecked }.flatMap { it.first.keys }.toSet()
+                if (reseed) store.newCthulhuSeed()
+                tabs.forEach { t -> installCth(t) }
+                cur?.web?.reload()
+                toast(getString(if (store.cthulhu) R.string.cthulhu_on else R.string.cthulhu_off))
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
     }
 
     private fun showSettings() {

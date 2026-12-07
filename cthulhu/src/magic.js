@@ -1,6 +1,6 @@
 // Magic Browser entry: generate a fingerprint and apply it, in one script.
 // Kotlin (Cthulhu.kt) wraps this bundle as  (function(MV_CFG){ ... })({...json...})
-// MV_CFG = { seed:int, desktop:bool, safe:bool }
+// MV_CFG = { seed:int, desktop:bool, safe:bool, off:string[] }  (off = cheater names to disable, e.g. "canvas")
 import {windowCheat, workerCheat} from "./cheaters/cheaterRun";
 import {generateBrowser} from "./generate";
 import {fill, getBrowserFromEnv} from "./browserFill";
@@ -53,5 +53,6 @@ initAttach(self);
     );
     // Magic Browser already ships its own WebRTC guard (WebRtcGuard.kt) that hides the exit IP; don't fight it.
     browser.enables = {webrtc: 0};
+    (CFG.off || []).forEach((k) => { browser.enables[k] = 0; });
     cheat(browser);
 })();

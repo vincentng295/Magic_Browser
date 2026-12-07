@@ -151,6 +151,14 @@
     <string name="cthulhu_on">Fingerprint spoofing on: canvas, audio, WebGL, fonts, navigator are randomized. Some sites may break</string>
     <string name="cthulhu_off">Fingerprint spoofing off</string>
     <string name="cthulhu_missing">Fingerprint engine is not in this build (cthulhu.js missing from assets)</string>
+    <string name="cthulhu_enable">Enable fingerprint spoofing</string>
+    <string name="cthulhu_info">Randomizes what sites can read to identify this device. Applied to every tab and iframe; reloads the page.</string>
+    <string name="cthulhu_safe">Safe mode</string>
+    <string name="cthulhu_safe_info">Stays close to real values and only adds small noise. Turn off for stronger (but more breakage-prone) spoofing.</string>
+    <string name="cthulhu_modules">Modules</string>
+    <string name="cthulhu_experimental">Experimental</string>
+    <string name="cthulhu_new_fp">New fingerprint</string>
+    <string name="cthulhu_new_fp_done">New fingerprint will be generated when you save</string>
     <string name="sheet_secure">This connection is secure</string>
     <string name="sheet_secure_sub">Encrypted through the engine. Tap for engine details.</string>
     <string name="sheet_noech">Connected, but the site name is visible</string>
