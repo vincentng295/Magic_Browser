@@ -86,6 +86,11 @@ class Tab(val web: WebView) {
 }
 
 const val TMP_PREFIX = "tmp_"
+private const val ISO_BG = 0xFF000000.toInt()
+private const val ISO_BAR = 0xFF0B0B0B.toInt()
+private const val ISO_PILL = 0xFF1E1E1E.toInt()
+private const val ISO_TEXT = 0xFFEDEDED.toInt()
+private const val ISO_SUB = 0xFF9A9A9A.toInt()
 
 private class Sug(val icon: Int, val title: String, val sub: String?, val target: String)
 
@@ -128,6 +133,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var findInput: EditText
     private lateinit var starBtn: ImageButton
     private lateinit var tabBtn: TextView
+    private lateinit var isoBadge: ImageView
     private lateinit var rootFrame: FrameLayout
     private var page: Page? = null
     private var pageMaker: (() -> Page)? = null
@@ -226,6 +232,10 @@ class MainActivity : AppCompatActivity() {
         val tabCell = FrameLayout(this).apply {
             background = ripple(); contentDescription = "Tab"; setOnClickListener { showTabs() }
             addView(tabBtn, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            isoBadge = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_mask); imageTintList = ColorStateList.valueOf(pal.primary); visibility = View.GONE
+            }
+            addView(isoBadge, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(2), dp(2), 0) })
         }
         listOf(
             iconBtn(R.drawable.ic_arrow_back, getString(R.string.back)) { cur?.web?.let { if (it.canGoBack()) it.goBack() } },
@@ -330,8 +340,9 @@ class MainActivity : AppCompatActivity() {
         updateTabBtn()
         setStatus(statusKind)
         updateStar()
-        tabs.forEach { applyWeb(it.web); it.web.setBackgroundColor(pal.surface) }
+        tabs.forEach { applyWeb(it.web); it.web.setBackgroundColor(if (it.profile != null) ISO_BG else pal.surface) }
         tabs.filter { it.ntp }.forEach { loadNewTabPage(it) }
+        applyIsoChrome()
         pageMaker?.let { showPage(it) } // an open History/Bookmarks/Downloads page picks up the new colors
     }
 
@@ -367,7 +378,7 @@ class MainActivity : AppCompatActivity() {
         (tab.cookies ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         installRtc(tab)
         installCth(tab)
-        w.setBackgroundColor(pal.surface)
+        w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
             if (tab !== cur) return@setOnScrollChangeListener
@@ -481,7 +492,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadNewTabPage(tab: Tab) {
         tab.url = ""; tab.title = getString(R.string.new_tab); tab.ntp = true
-        tab.web.loadDataWithBaseURL(null, NewTabPage.html(store, pal, getString(R.string.url_hint)), "text/html", "utf-8", null)
+        val page = if (tab.profile != null) NewTabPage.isolatedHtml(store, getString(R.string.menu_isolated_tab), getString(R.string.isolated_desc), getString(R.string.url_hint))
+                   else NewTabPage.html(store, pal, getString(R.string.url_hint))
+        tab.web.loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
         if (tab === cur) setUrlText("")
     }
 
@@ -497,6 +510,7 @@ class MainActivity : AppCompatActivity() {
         swipe.isRefreshing = false
         tabBtn.text = tabs.size.toString()
         updateTabBtn()
+        applyIsoChrome()
         updateStar()
     }
 
@@ -536,6 +550,26 @@ class MainActivity : AppCompatActivity() {
             val live = tabs.mapNotNull { it.profile }.toSet()
             for (n in ps.getAllProfileNames()) if (n.startsWith(TMP_PREFIX) && n !in live) try { ps.deleteProfile(n) } catch (e: Exception) { }
         } catch (e: Exception) { }
+    }
+
+    /** Black "mask" look of the bars while an isolated tab is showing; back to the theme colors otherwise. */
+    private fun applyIsoChrome() {
+        val iso = cur?.profile != null
+        val n = night()
+        isoBadge.visibility = if (iso) View.VISIBLE else View.GONE
+        window.statusBarColor = if (iso) ISO_BG else pal.surface
+        window.navigationBarColor = if (iso) ISO_BAR else pal.surfaceContainer
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !n && !iso; isAppearanceLightNavigationBars = !n && !iso
+        }
+        mainCol.setBackgroundColor(if (iso) ISO_BG else pal.surface)
+        topBar.setBackgroundColor(if (iso) ISO_BG else pal.surface)
+        urlPill.background = shape(if (iso) ISO_PILL else pal.surfaceContainerHigh, 24)
+        urlBar.setTextColor(if (iso) ISO_TEXT else pal.onSurface); urlBar.setHintTextColor(if (iso) ISO_SUB else pal.onSurfaceVariant)
+        bottomBar.setBackgroundColor(if (iso) ISO_BAR else pal.surfaceContainer)
+        val tint = ColorStateList.valueOf(if (iso) ISO_SUB else pal.onSurfaceVariant)
+        icons.forEach { it.imageTintList = tint }
+        container.setBackgroundColor(if (iso) ISO_BG else pal.surface)
     }
 
     private fun updateTabBtn() {
@@ -654,7 +688,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 if (t.profile != null) head.addView(ImageView(this).apply {
-                    setImageResource(R.drawable.ic_isolated); imageTintList = ColorStateList.valueOf(pal.primary)
+                    setImageResource(R.drawable.ic_mask); imageTintList = ColorStateList.valueOf(pal.primary)
                     contentDescription = getString(R.string.isolated_label)
                 }, LinearLayout.LayoutParams(dp(18), dp(18)))
                 head.addView(TextView(this).apply {
@@ -668,7 +702,7 @@ class MainActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(dp(28), dp(28)))
                 card.addView(head)
                 card.addView(ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(pal.surfaceContainerHighest)
+                    scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(if (t.profile != null) ISO_BG else pal.surfaceContainerHighest)
                     t.thumb?.let { setImageBitmap(it) }
                     outlineProvider = object : ViewOutlineProvider() {
                         override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat()) }

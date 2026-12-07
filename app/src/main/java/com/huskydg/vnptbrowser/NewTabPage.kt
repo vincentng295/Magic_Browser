@@ -64,5 +64,28 @@ a{text-decoration:none;color:var(--on)}
 <div class="card"><div class="grid">$sb</div></div></body></html>"""
     }
 
+    /** Black new-tab page of an isolated tab: big mask, short explanation, search box. */
+    fun isolatedHtml(store: Store, title: String, desc: String, searchHint: String): String {
+        val idx = store.searchEngine.coerceIn(0, 2)
+        val action = Store.SEARCH_ACTIONS[idx]
+        return """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><style>
+*{-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#000;color:#ededed;font-family:"Google Sans",Roboto,system-ui,sans-serif;text-align:center}
+.top{padding-top:88px}
+svg.m{width:96px;height:96px;fill:#ededed}
+h1{font-size:28px;font-weight:500;margin:16px 0 0}
+.sub{font-size:14px;color:#9a9a9a;margin:10px 28px 0;line-height:1.45}
+form{margin:36px 16px 0}
+input{width:100%;box-sizing:border-box;height:56px;padding:0 24px;border-radius:28px;border:0;outline:0;
+font-size:16px;background:#1e1e1e;color:#ededed;font-family:inherit}
+input::placeholder{color:#9a9a9a}
+</style></head><body><div class="top">
+<svg class="m" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2,8.5C5,6 8.5,6 12,7.5C15.5,6 19,6 22,8.5C22,14 19.5,18 16,18C14,18 12.8,17 12,15.8C11.2,17 10,18 8,18C4.5,18 2,14 2,8.5ZM6.2,11C6.2,12.1 7.1,12.8 8.2,12.8C9.3,12.8 10.2,12.1 10.2,11C10.2,9.9 9.3,9.2 8.2,9.2C7.1,9.2 6.2,9.9 6.2,11ZM13.8,11C13.8,12.1 14.7,12.8 15.8,12.8C16.9,12.8 17.8,12.1 17.8,11C17.8,9.9 16.9,9.2 15.8,9.2C14.7,9.2 13.8,9.9 13.8,11Z"/></svg>
+<h1>${esc(title)}</h1><div class="sub">${esc(desc)}</div></div>
+<form action="$action" method="get"><input name="q" placeholder="${esc(searchHint)}" autocomplete="off"></form>
+</body></html>"""
+    }
+
     private fun hostOf(u: String) = try { java.net.URI(u).host ?: u } catch (e: Exception) { u }
 }

@@ -185,4 +185,5 @@
     <string name="isolated_label">Isolated</string>
     <string name="isolated_started">Isolated tab: temporary profile with its own fingerprint, deleted when the tab is closed</string>
     <string name="isolated_unsupported">This WebView does not support separate profiles. Update "Android System WebView".</string>
+    <string name="isolated_desc">Temporary profile with its own cookies and fingerprint. Everything is deleted when you close the tab.</string>
 </resources>

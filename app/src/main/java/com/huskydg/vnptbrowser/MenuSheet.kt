@@ -38,7 +38,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
 
         root.addView(tiles(listOf(
             Tile(R.drawable.ic_add, R.string.new_tab, a.newTab),
-            Tile(R.drawable.ic_isolated, R.string.menu_isolated_tab, a.newIsolatedTab),
+            Tile(R.drawable.ic_mask, R.string.menu_isolated_tab, a.newIsolatedTab),
             Tile(R.drawable.ic_star, R.string.page_bookmarks, a.bookmarks),
             Tile(R.drawable.ic_history, R.string.menu_history, a.history))))
         root.addView(tiles(listOf(
