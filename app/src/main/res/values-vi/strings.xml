@@ -151,6 +151,9 @@
     <string name="cthulhu_on">Đã bật chống dấu vân tay: canvas, audio, WebGL, font, navigator bị làm nhiễu. Một số trang có thể lỗi</string>
     <string name="cthulhu_off">Đã tắt chống dấu vân tay</string>
     <string name="cthulhu_missing">Bản build này chưa có engine chống dấu vân tay (thiếu cthulhu.js trong assets)</string>
+    <string name="menu_more_tools">Công cụ khác</string>
+    <string name="menu_cthulhu_short">Chống dấu vân tay</string>
+    <string name="cthulhu_tap_config">Chạm để cấu hình</string>
     <string name="cthulhu_enable">Bật chống dấu vân tay</string>
     <string name="cthulhu_info">Làm nhiễu những gì trang web đọc được để nhận diện thiết bị. Áp dụng cho mọi tab và iframe; trang sẽ tải lại.</string>
     <string name="cthulhu_safe">Chế độ an toàn</string>

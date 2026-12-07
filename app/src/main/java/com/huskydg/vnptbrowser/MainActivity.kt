@@ -761,48 +761,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ============================== Menu / settings ==============================
-    private fun showMenu(anchor: View) {
-        val m = PopupMenu(this, anchor)
-        m.menu.add(0, 1, 0, getString(R.string.new_tab))
-        m.menu.add(0, 2, 0, "Bookmark")
-        m.menu.add(0, 3, 0, getString(R.string.menu_history))
-        m.menu.add(0, 11, 0, getString(R.string.menu_downloads))
-        m.menu.add(0, 4, 0, getString(R.string.find_in_page))
-        m.menu.add(0, 5, 0, getString(R.string.menu_desktop)).apply { isCheckable = true; isChecked = store.desktop }
-        m.menu.add(0, 15, 0, getString(R.string.menu_webrtc)).apply { isCheckable = true; isChecked = store.webrtcGuard }
-        m.menu.add(0, 16, 0, getString(R.string.menu_cthulhu) + if (store.cthulhu) "  ✓" else "")
-        m.menu.add(0, 6, 0, getString(R.string.menu_share))
-        m.menu.add(0, 7, 0, getString(R.string.home))
-        m.menu.add(0, 8, 0, getString(R.string.settings))
-        m.menu.add(0, 9, 0, getString(R.string.menu_clear_data))
-        m.menu.add(0, 12, 0, getString(R.string.menu_traffic_log))
-        m.menu.add(0, 13, 0, getString(R.string.menu_conn_test))
-        m.menu.add(0, 14, 0, getString(R.string.menu_vpn)).apply { isCheckable = true; isChecked = Engine.vpnActive() }
-        m.menu.add(0, 10, 0, getString(R.string.menu_engine_info))
-        m.setOnMenuItemClickListener {
-            when (it.itemId) {
-                1 -> newTab(null)
-                2 -> showBookmarks()
-                3 -> showHistory()
-                11 -> showDownloads()
-                4 -> { findBar.visibility = View.VISIBLE; findInput.requestFocus() }
-                5 -> { store.desktop = !store.desktop; tabs.forEach { t -> applyWeb(t.web); installCth(t) }; cur?.web?.reload() }
-                15 -> { store.webrtcGuard = !store.webrtcGuard; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload(); toast(getString(if (store.webrtcGuard) R.string.webrtc_on else R.string.webrtc_off)) }
-                16 -> showCthulhu()
-                6 -> cur?.url?.takeIf { u -> u.startsWith("http") }?.let { u ->
+    private fun showMenu(@Suppress("UNUSED_PARAMETER") anchor: View) {
+        MenuSheet(Ui(this, pal), store, MenuActions(
+            newTab = { newTab(null) },
+            bookmarks = { showBookmarks() },
+            history = { showHistory() },
+            downloads = { showDownloads() },
+            share = {
+                cur?.url?.takeIf { u -> u.startsWith("http") }?.let { u ->
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
-                7 -> go(store.home)
-                8 -> showSettings()
-                9 -> clearData()
-                10 -> showEngineInfo()
-                12 -> showTrafficLog()
-                13 -> showConnTest()
-                14 -> toggleVpn()
-            }
-            true
-        }
-        m.show()
+            },
+            find = { findBar.visibility = View.VISIBLE; findInput.requestFocus() },
+            home = { go(store.home) },
+            settings = { showSettings() },
+            setDesktop = { on -> store.desktop = on; tabs.forEach { t -> applyWeb(t.web); installCth(t) }; cur?.web?.reload() },
+            setWebRtc = { on ->
+                store.webrtcGuard = on; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload()
+                toast(getString(if (on) R.string.webrtc_on else R.string.webrtc_off))
+            },
+            toggleVpn = { toggleVpn() },
+            cthulhuToggle = { on ->
+                if (on && !Cthulhu.available(this)) toast(getString(R.string.cthulhu_missing))
+                else {
+                    store.cthulhu = on
+                    tabs.forEach { t -> installCth(t) }; cur?.web?.reload()
+                    toast(getString(if (on) R.string.cthulhu_on else R.string.cthulhu_off))
+                }
+            },
+            cthulhuConfig = { showCthulhu() },
+            clearData = { clearData() },
+            trafficLog = { showTrafficLog() },
+            connTest = { showConnTest() },
+            engineInfo = { showEngineInfo() },
+            vpnActive = { Engine.vpnActive() },
+        )).show()
     }
 
     private fun closeFind() {
