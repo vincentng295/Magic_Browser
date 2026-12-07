@@ -41,6 +41,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebSettingsCompat
@@ -76,8 +77,15 @@ class Tab(val web: WebView) {
     var thumb: Bitmap? = null
     var rtc: androidx.webkit.ScriptHandler? = null
     var cth: androidx.webkit.ScriptHandler? = null
+    /** Isolated tab ("Tab độc lập"): name of its temporary WebView profile (own cookies/storage/cache), null for normal tabs. */
+    var profile: String? = null
+    var cookies: CookieManager? = null
+    var storage: WebStorage? = null
+    var seed = 0 // per-profile fingerprint seed
     var ntp = false // local New Tab page is showing (must be rebuilt when colors change)
 }
+
+const val TMP_PREFIX = "tmp_"
 
 private class Sug(val icon: Int, val title: String, val sub: String?, val target: String)
 
@@ -160,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         applyNightMode()
         super.onCreate(s)
         pal = Palette(this)
+        sweepProfiles() // temporary profiles left by a killed app
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -318,10 +327,7 @@ class MainActivity : AppCompatActivity() {
         progress.setIndicatorColor(pal.primary); progress.trackColor = pal.surfaceContainerHigh
         val tint = ColorStateList.valueOf(pal.onSurfaceVariant)
         icons.forEach { it.imageTintList = tint }
-        tabBtn.setTextColor(pal.onSurfaceVariant)
-        tabBtn.background = GradientDrawable().apply {
-            setColor(Color.TRANSPARENT); setStroke(dp(2), pal.onSurfaceVariant); cornerRadius = dp(6).toFloat()
-        }
+        updateTabBtn()
         setStatus(statusKind)
         updateStar()
         tabs.forEach { applyWeb(it.web); it.web.setBackgroundColor(pal.surface) }
@@ -333,9 +339,23 @@ class MainActivity : AppCompatActivity() {
 
     // ============================== Tab ==============================
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newTab(url: String?, load: Boolean = true): Tab {
+    /**
+     * @param isolated open it in a brand-new temporary profile (throws if the WebView can't do profiles)
+     * @param parent for popups: share the opener's profile
+     */
+    private fun newTab(url: String?, load: Boolean = true, isolated: Boolean = false, parent: Tab? = null): Tab {
         val tab = Tab(WebView(this))
         val w = tab.web
+        val profName = parent?.profile ?: if (isolated) TMP_PREFIX + java.util.UUID.randomUUID().toString().replace("-", "").take(12) else null
+        if (profName != null) {
+            try {
+                // Must happen before the WebView loads anything
+                val prof = ProfileStore.getInstance().getOrCreateProfile(profName)
+                WebViewCompat.setProfile(w, profName)
+                tab.profile = profName; tab.cookies = prof.cookieManager; tab.storage = prof.webStorage
+                tab.seed = parent?.seed ?: (1..Int.MAX_VALUE).random()
+            } catch (e: Exception) { w.destroy(); throw IllegalStateException(e) }
+        }
         w.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -344,6 +364,7 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (password saving)
         applyWeb(w)
+        (tab.cookies ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         installRtc(tab)
         installCth(tab)
         w.setBackgroundColor(pal.surface)
@@ -388,7 +409,7 @@ class MainActivity : AppCompatActivity() {
             }
             override fun onPageFinished(v: WebView, u: String) {
                 if (isNewTabUrl(u)) { tab.url = ""; tab.title = getString(R.string.new_tab) }
-                else { tab.url = u; tab.title = v.title ?: u; store.addHistory(tab.title, u) }
+                else { tab.url = u; tab.title = v.title ?: u; if (tab.profile == null) store.addHistory(tab.title, u) } // isolated tabs leave no history
                 if (tab === cur) { setUrlText(tab.url); updateStar(); refreshLock() }
             }
         }
@@ -402,11 +423,11 @@ class MainActivity : AppCompatActivity() {
             }
             override fun onReceivedIcon(v: WebView, icon: Bitmap?) {
                 val h = try { Uri.parse(v.url ?: "").host } catch (e: Exception) { null }
-                Fav.put(this@MainActivity, h, icon)
+                if (tab.profile == null) Fav.put(this@MainActivity, h, icon)
             }
             override fun onReceivedTitle(v: WebView, t: String?) { if (!isNewTabUrl(v.url ?: "")) tab.title = t ?: "" }
             override fun onCreateWindow(v: WebView, dialog: Boolean, user: Boolean, msg: Message): Boolean {
-                val t = newTab(null, load = false)
+                val t = newTab(null, load = false, parent = tab)
                 (msg.obj as WebView.WebViewTransport).webView = t.web
                 msg.sendToTarget()
                 return true
@@ -448,7 +469,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        w.setDownloadListener { u, ua, cd, mime, _ -> download(u, ua, cd, mime) }
+        w.setDownloadListener { u, ua, cd, mime, _ -> download(u, ua, cd, mime, tab) }
 
         tabs.add(tab)
         select(tab)
@@ -475,6 +496,7 @@ class MainActivity : AppCompatActivity() {
         progress.visibility = View.GONE
         swipe.isRefreshing = false
         tabBtn.text = tabs.size.toString()
+        updateTabBtn()
         updateStar()
     }
 
@@ -485,9 +507,44 @@ class MainActivity : AppCompatActivity() {
         (tab.web.parent as? ViewGroup)?.removeView(tab.web)
         tab.web.destroy()
         tab.thumb = null
+        tab.profile?.let { releaseProfile(it) }
         if (tabs.isEmpty()) { cur = null; newTab(null) }
         else if (tab === cur) select(tabs[minOf(i, tabs.lastIndex)])
         else tabBtn.text = tabs.size.toString()
+    }
+
+    private fun isolatedSupported() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    private fun newIsolatedTab() {
+        if (!isolatedSupported()) { toast(getString(R.string.isolated_unsupported)); return }
+        try { newTab(null, isolated = true); toast(getString(R.string.isolated_started)) }
+        catch (e: Exception) { toast(getString(R.string.isolated_unsupported)) }
+    }
+
+    /** Deletes a temporary profile once no tab uses it. WebView may still hold it for a moment, so retry; leftovers are swept at next start. */
+    private fun releaseProfile(name: String, attempt: Int = 0) {
+        if (tabs.any { it.profile == name }) return
+        try { ProfileStore.getInstance().deleteProfile(name) }
+        catch (e: IllegalStateException) { if (alive && attempt < 10) container.postDelayed({ releaseProfile(name, attempt + 1) }, 700L) }
+        catch (e: Exception) { /* unsupported / already gone */ }
+    }
+
+    private fun sweepProfiles() {
+        if (!isolatedSupported()) return
+        try {
+            val ps = ProfileStore.getInstance()
+            val live = tabs.mapNotNull { it.profile }.toSet()
+            for (n in ps.getAllProfileNames()) if (n.startsWith(TMP_PREFIX) && n !in live) try { ps.deleteProfile(n) } catch (e: Exception) { }
+        } catch (e: Exception) { }
+    }
+
+    private fun updateTabBtn() {
+        val iso = cur?.profile != null
+        val c = if (iso) pal.primary else pal.onSurfaceVariant
+        tabBtn.setTextColor(c)
+        tabBtn.background = GradientDrawable().apply {
+            setColor(if (iso) pal.primaryContainer else Color.TRANSPARENT); setStroke(dp(2), c); cornerRadius = dp(6).toFloat()
+        }
     }
 
     private fun applyWeb(w: WebView) {
@@ -496,7 +553,6 @@ class MainActivity : AppCompatActivity() {
         w.settings.useWideViewPort = d
         w.settings.loadWithOverviewMode = d
         w.settings.textZoom = store.textZoom
-        CookieManager.getInstance().setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, night())
         }
@@ -505,7 +561,7 @@ class MainActivity : AppCompatActivity() {
     private fun showSiteInfo() {
         val t = cur ?: return
         if (!t.url.startsWith("http")) { showEngineInfo(); return }
-        SiteInfoSheet(Ui(this, pal), store, t.url, statusKind, t.web, { showEngineInfo() }, { t.web.reload() }).show()
+        SiteInfoSheet(Ui(this, pal), store, t.url, statusKind, t.web, t.cookies ?: CookieManager.getInstance(), t.storage ?: WebStorage.getInstance(), { showEngineInfo() }, { t.web.reload() }).show()
     }
 
     private fun installRtc(t: Tab) {
@@ -516,8 +572,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun installCth(t: Tab) {
         t.cth?.remove(); t.cth = null
-        if (!store.cthulhu || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val js = Cthulhu.script(this, store.cthulhuSeed, store.desktop, store.cthulhuSafe, store.cthulhuOff) ?: return
+        // Isolated tabs always get their own fresh fingerprint (own seed), even if spoofing is off for normal tabs
+        if (!(store.cthulhu || t.profile != null) || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val js = Cthulhu.script(this, if (t.seed != 0) t.seed else store.cthulhuSeed, store.desktop, store.cthulhuSafe, store.cthulhuOff) ?: return
         t.cth = WebViewCompat.addDocumentStartJavaScript(t.web, js, setOf("*"))
     }
 
@@ -582,6 +639,7 @@ class MainActivity : AppCompatActivity() {
         val dlg = MaterialAlertDialogBuilder(this).setTitle("Tab")
             .setView(ScrollView(this).apply { addView(grid) })
             .setPositiveButton(getString(R.string.new_tab_plus)) { _, _ -> newTab(null) }
+            .setNeutralButton(getString(R.string.menu_isolated_tab)) { _, _ -> newIsolatedTab() }
             .setNegativeButton(getString(R.string.close), null).create()
         var fill: () -> Unit = {}
         fill = {
@@ -595,6 +653,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                if (t.profile != null) head.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_isolated); imageTintList = ColorStateList.valueOf(pal.primary)
+                    contentDescription = getString(R.string.isolated_label)
+                }, LinearLayout.LayoutParams(dp(18), dp(18)))
                 head.addView(TextView(this).apply {
                     text = t.title.ifBlank { getString(R.string.new_tab) }; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; textSize = 12f
                     setTextColor(if (t === cur) pal.onSecondaryContainer else pal.onSurface); setPadding(dp(4), 0, 0, 0)
@@ -764,6 +826,7 @@ class MainActivity : AppCompatActivity() {
     private fun showMenu(@Suppress("UNUSED_PARAMETER") anchor: View) {
         MenuSheet(Ui(this, pal), store, MenuActions(
             newTab = { newTab(null) },
+            newIsolatedTab = { newIsolatedTab() },
             bookmarks = { showBookmarks() },
             history = { showHistory() },
             downloads = { showDownloads() },
@@ -1075,7 +1138,7 @@ class MainActivity : AppCompatActivity() {
     } catch (e: Exception) { false }
 
     // ============================== File download (goes through the engine, does not bypass the proxy) ==============================
-    private fun download(u: String, ua: String?, cd: String?, mime: String?) {
+    private fun download(u: String, ua: String?, cd: String?, mime: String?, tab: Tab? = null) {
         if (!u.startsWith("http")) { toast(getString(R.string.dl_unsupported)); return }
         val name = URLUtil.guessFileName(u, cd, mime)
         val d = Dl(name); running.add(d)
@@ -1085,7 +1148,7 @@ class MainActivity : AppCompatActivity() {
                 val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))) as HttpURLConnection
                 if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
                 ua?.let { conn.setRequestProperty("User-Agent", it) }
-                CookieManager.getInstance().getCookie(u)?.let { conn.setRequestProperty("Cookie", it) }
+                (tab?.cookies ?: CookieManager.getInstance()).getCookie(u)?.let { conn.setRequestProperty("Cookie", it) }
                 conn.connectTimeout = 20000
                 if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
                 d.total = conn.contentLengthLong
@@ -1150,6 +1213,8 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         alive = false
         tabs.forEach { it.web.destroy() }
+        tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start
+        tabs.clear()
         if (!Engine.vpnActive()) Engine.stop() // VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
         super.onDestroy()
     }

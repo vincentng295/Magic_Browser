@@ -14,7 +14,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 
 /** What the sheet can trigger. Kept as lambdas so the sheet knows nothing about MainActivity. */
 class MenuActions(
-    val newTab: () -> Unit, val bookmarks: () -> Unit, val history: () -> Unit, val downloads: () -> Unit,
+    val newTab: () -> Unit, val newIsolatedTab: () -> Unit, val bookmarks: () -> Unit, val history: () -> Unit, val downloads: () -> Unit,
     val share: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
     val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
@@ -38,13 +38,13 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
 
         root.addView(tiles(listOf(
             Tile(R.drawable.ic_add, R.string.new_tab, a.newTab),
+            Tile(R.drawable.ic_isolated, R.string.menu_isolated_tab, a.newIsolatedTab),
             Tile(R.drawable.ic_star, R.string.page_bookmarks, a.bookmarks),
-            Tile(R.drawable.ic_history, R.string.menu_history, a.history),
-            Tile(R.drawable.ic_download, R.string.menu_downloads, a.downloads))))
+            Tile(R.drawable.ic_history, R.string.menu_history, a.history))))
         root.addView(tiles(listOf(
+            Tile(R.drawable.ic_download, R.string.menu_downloads, a.downloads),
             Tile(R.drawable.ic_share, R.string.menu_share, a.share),
             Tile(R.drawable.ic_search, R.string.find_in_page, a.find),
-            Tile(R.drawable.ic_home, R.string.home, a.home),
             Tile(R.drawable.ic_settings, R.string.settings, a.settings))))
 
         root.addView(ui.divider(), LinearLayout.LayoutParams(-1, ui.dp(1)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })

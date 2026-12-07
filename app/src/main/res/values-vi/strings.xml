@@ -181,4 +181,8 @@
     <string name="cookies_3p">Cookie của bên thứ ba</string>
     <string name="blocked">Bị chặn</string>
     <string name="allowed">Được phép</string>
+    <string name="menu_isolated_tab">Tab độc lập</string>
+    <string name="isolated_label">Độc lập</string>
+    <string name="isolated_started">Tab độc lập: profile tạm có vân tay riêng, tự xoá khi đóng tab</string>
+    <string name="isolated_unsupported">WebView của máy không hỗ trợ profile riêng. Hãy cập nhật "Android System WebView".</string>
 </resources>

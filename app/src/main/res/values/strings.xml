@@ -181,4 +181,8 @@
     <string name="cookies_3p">Third-party cookies</string>
     <string name="blocked">Blocked</string>
     <string name="allowed">Allowed</string>
+    <string name="menu_isolated_tab">Isolated tab</string>
+    <string name="isolated_label">Isolated</string>
+    <string name="isolated_started">Isolated tab: temporary profile with its own fingerprint, deleted when the tab is closed</string>
+    <string name="isolated_unsupported">This WebView does not support separate profiles. Update "Android System WebView".</string>
 </resources>

@@ -24,7 +24,7 @@ import java.util.Locale
 /** Bottom sheet opened by the padlock in the address bar: connection, cookies / site data, last visit. */
 class SiteInfoSheet(
     private val ui: Ui, private val store: Store, private val url: String, private val status: Int,
-    private val web: WebView, private val onEngineInfo: () -> Unit, private val onReload: () -> Unit
+    private val web: WebView, private val cookies: CookieManager, private val storage: WebStorage, private val onEngineInfo: () -> Unit, private val onReload: () -> Unit
 ) {
     private val ctx = ui.ctx
     private val pal = ui.pal
@@ -50,10 +50,10 @@ class SiteInfoSheet(
     private fun swap(v: View) { holder.removeAllViews(); holder.addView(v, FrameLayout.LayoutParams(-1, -2)) }
 
     private fun cookieNames(): List<String> =
-        CookieManager.getInstance().getCookie(url)?.split(";")?.map { it.trim().substringBefore('=') }?.filter { it.isNotEmpty() } ?: emptyList()
+        cookies.getCookie(url)?.split(";")?.map { it.trim().substringBefore('=') }?.filter { it.isNotEmpty() } ?: emptyList()
 
     private fun deleteSiteData() {
-        val cm = CookieManager.getInstance()
+        val cm = cookies
         val labels = host.split('.')
         val domains = mutableListOf(host, ".$host")
         for (i in 1 until labels.size - 1) domains += "." + labels.drop(i).joinToString(".")
@@ -64,7 +64,7 @@ class SiteInfoSheet(
         cm.flush()
         try {
             val u = Uri.parse(url)
-            WebStorage.getInstance().deleteOrigin(u.scheme + "://" + u.authority)
+            storage.deleteOrigin(u.scheme + "://" + u.authority)
         } catch (e: Exception) { /* best effort */ }
     }
 
@@ -155,7 +155,7 @@ class SiteInfoSheet(
             isChecked = store.thirdPartyCookies
             setOnCheckedChangeListener { _, on ->
                 store.thirdPartyCookies = on; label(on)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(web, on); onReload()
+                cookies.setAcceptThirdPartyCookies(web, on); onReload()
             }
         }
         root.addView(LinearLayout(ctx).apply {
