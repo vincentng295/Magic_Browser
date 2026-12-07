@@ -125,3 +125,11 @@ Giới hạn: chỉ TCP (UDP/QUIC bị từ chối, app tự chuyển sang TCP).
 [CthulhuJs](cthulhu/) (MIT) được đóng gói sẵn: menu → **Chống dấu vân tay** sẽ làm nhiễu canvas, audio, WebGL, font, client-rects, navigator, screen… trong mọi trang và iframe, với seed cố định theo từng lần cài. Mặc định tắt (có thể làm một số trang lỗi). WebRTC do tính năng chống lộ IP WebRTC sẵn có của Magic Browser xử lý.
 
 Engine được build từ `cthulhu/` ra `app/src/main/assets/cthulhu.js` (CI tự làm). Build local: `cd cthulhu && npm install && npm run build:android`.
+
+## Tab độc lập (chống dấu vân tay)
+
+Khác với chế độ Ẩn danh của Chrome vốn dễ bị trang web nhận ra, Magic Browser có **Tab độc lập** (menu → *Tab độc lập*): mỗi tab chạy trong một profile WebView tạm hoàn toàn mới, có cookie, bộ nhớ và cache riêng, nên với trang web nó trông như một trình duyệt bình thường khác chứ không phải cửa sổ riêng tư. Mỗi tab độc lập còn có seed vân tay riêng cho bộ giả mạo (canvas, audio, WebGL, font, navigator…), kể cả khi chống dấu vân tay đang tắt ở các tab thường.
+
+Khi đóng tab, profile bị xoá (phần còn sót sau khi app bị tắt đột ngột sẽ được dọn ở lần mở tiếp theo). Tab độc lập không lưu lịch sử hay favicon, và có giao diện nền đen cùng biểu tượng mặt nạ để bạn luôn biết mình đang ở tab nào. Nhờ vậy các dịch vụ nhận diện vân tay như fingerprint.com khó liên kết phiên mới với ID khách truy cập trước đó hơn nhiều.
+
+Không trình duyệt nào đảm bảo ẩn danh tuyệt đối: những tín hiệu JavaScript không đổi được (dấu vân tay TLS, một số đặc điểm phần cứng) vẫn có thể bị quan sát. Cần WebView hỗ trợ nhiều profile (hãy cập nhật *Android System WebView* nếu menu báo không hỗ trợ).

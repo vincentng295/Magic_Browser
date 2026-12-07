@@ -125,3 +125,11 @@ Not available yet: incognito tabs (multi-profile WebView may not apply the proxy
 [CthulhuJs](cthulhu/) (MIT) is bundled: menu → **Fingerprint spoofing** randomizes canvas, audio, WebGL, fonts, client-rects, navigator, screen… in every page and iframe, using a stable per-install seed. Off by default (it can break picky sites). WebRTC is left to Magic Browser's own WebRTC protection.
 
 The engine is built from `cthulhu/` into `app/src/main/assets/cthulhu.js` (CI does this automatically). For a local build: `cd cthulhu && npm install && npm run build:android`.
+
+## Isolated tabs (anti-fingerprint)
+
+Unlike Chrome's Incognito, which sites can often recognize, Magic Browser has **Isolated tabs** (menu → *Isolated tab*): every one runs in a brand-new temporary WebView profile with its own cookies, storage and cache, so to a site it looks like a different, ordinary browser rather than a private window. Each isolated tab also gets its own fresh fingerprint seed for the spoofing engine (canvas, audio, WebGL, fonts, navigator…), even if fingerprint spoofing is off for normal tabs.
+
+When you close the tab, the profile is deleted (anything left behind after a crash is wiped at the next launch). Isolated tabs keep no history or favicons, and have a black look with a mask icon so you always know which tab you are in. In practice this makes it much harder for fingerprinting services such as fingerprint.com to link a new session to your previous visitor ID.
+
+No browser can guarantee anonymity: signals that JavaScript can't change (TLS fingerprint, some hardware traits) may still be observed. Requires a WebView with multi-profile support (update *Android System WebView* if the menu reports it as unsupported).
