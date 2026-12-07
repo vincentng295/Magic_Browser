@@ -188,4 +188,15 @@
     <string name="isolated_desc">Temporary profile with its own cookies and fingerprint. Everything is deleted when you close the tab.</string>
     <string name="crash_title">The app crashed last time</string>
     <string name="crash_copy">Copy</string>
+    <string name="sheet_unprotected">Not tunneled through the Worker</string>
+    <string name="sheet_unprotected_sub">Direct / proxy mode: the site (and your network) can see where you connect from. Tap for details.</string>
+    <string name="mode_direct_info">Direct: no Worker, no proxy. The browser connects straight to sites using your real IP.</string>
+    <string name="mode_http_info">HTTP: all traffic goes through the HTTP(S) proxy below (optional username and password). The proxy owner can see which sites you visit.</string>
+    <string name="mode_socks_info">SOCKS5: all traffic goes through the SOCKS5 proxy below. WebView does not support SOCKS5 username/password, so use a proxy that allows your IP.</string>
+    <string name="field_proxy_host">Proxy host</string>
+    <string name="field_proxy_port">Proxy port</string>
+    <string name="field_proxy_user">Username (optional)</string>
+    <string name="field_proxy_pass">Password</string>
+    <string name="err_proxy_cfg">Enter a valid proxy host and port in Settings → Connection.</string>
+    <string name="engine_modes_only">Only available in Compat and Blind modes.</string>
 </resources>

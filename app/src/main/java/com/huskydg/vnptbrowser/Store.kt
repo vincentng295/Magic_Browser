@@ -24,6 +24,19 @@ class Store(ctx: Context) {
     var mode: Int
         get() = sp.getInt("mode", 0)
         set(v) = sp.edit().putInt("mode", v).apply()
+    /** Upstream proxy for HTTP / SOCKS5 modes (no Worker, no engine). */
+    var proxyHost: String
+        get() = sp.getString("pxhost", "") ?: ""
+        set(v) = sp.edit().putString("pxhost", v).apply()
+    var proxyPort: Int
+        get() = sp.getInt("pxport", 0)
+        set(v) = sp.edit().putInt("pxport", v).apply()
+    var proxyUser: String
+        get() = sp.getString("pxuser", "") ?: ""
+        set(v) = sp.edit().putString("pxuser", v).apply()
+    var proxyPass: String
+        get() = sp.getString("pxpass", "") ?: ""
+        set(v) = sp.edit().putString("pxpass", v).apply()
     /** Optional shared secret for Blind mode (must match SECRET in worker.js) */
     var workerSecret: String
         get() = sp.getString("secret", "")!!
@@ -94,7 +107,10 @@ class Store(ctx: Context) {
         const val F_OTHER = "other"
         val DEFAULT_FOLDERS = listOf(F_MOBILE, F_BAR, F_OTHER)
         const val CUSTOM_PREFIX = "c:"
-        val MODE_NAMES = listOf("Compat", "Blind")
+        const val MODE_DIRECT = 2
+        const val MODE_HTTP = 3
+        const val MODE_SOCKS = 4
+        val MODE_NAMES = listOf("Compat", "Blind", "Direct", "HTTP", "SOCKS5")
         val SEARCH_NAMES = listOf("DuckDuckGo", "Google", "Bing")
         val SEARCH_ACTIONS = listOf("https://duckduckgo.com/", "https://www.google.com/search", "https://www.bing.com/search")
     }

@@ -107,6 +107,7 @@ class SiteInfoSheet(
         val (res, title, sub, tint) = when (status) {
             1 -> Quad(R.drawable.ic_lock, R.string.sheet_secure, R.string.sheet_secure_sub, pal.onSurface)
             3 -> Quad(R.drawable.ic_lock_alert, R.string.sheet_noech, R.string.sheet_noech_sub, Color.rgb(0xF9, 0xA8, 0x25))
+            4 -> Quad(R.drawable.ic_lock_broken, R.string.sheet_unprotected, R.string.sheet_unprotected_sub, pal.error)
             2 -> Quad(R.drawable.ic_warning, R.string.sheet_error, R.string.sheet_noech_sub, pal.error)
             else -> Quad(R.drawable.ic_search, R.string.sheet_starting, 0, pal.onSurface)
         }

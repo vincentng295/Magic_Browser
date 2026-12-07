@@ -188,4 +188,15 @@
     <string name="isolated_desc">Profile tạm có cookie và vân tay riêng. Mọi dữ liệu bị xoá khi bạn đóng tab.</string>
     <string name="crash_title">Lần trước ứng dụng bị lỗi và thoát</string>
     <string name="crash_copy">Sao chép</string>
+    <string name="sheet_unprotected">Không đi qua Worker</string>
+    <string name="sheet_unprotected_sub">Chế độ Direct / proxy: trang web và nhà mạng có thể thấy bạn kết nối từ đâu. Chạm để xem chi tiết.</string>
+    <string name="mode_direct_info">Direct: không Worker, không proxy. Trình duyệt kết nối thẳng tới trang web bằng IP thật của bạn.</string>
+    <string name="mode_http_info">HTTP: mọi lưu lượng đi qua proxy HTTP(S) bên dưới (tên đăng nhập và mật khẩu là tuỳ chọn). Chủ proxy thấy bạn vào những trang nào.</string>
+    <string name="mode_socks_info">SOCKS5: mọi lưu lượng đi qua proxy SOCKS5 bên dưới. WebView không hỗ trợ tên đăng nhập/mật khẩu SOCKS5, nên hãy dùng proxy cho phép IP của bạn.</string>
+    <string name="field_proxy_host">Máy chủ proxy</string>
+    <string name="field_proxy_port">Cổng proxy</string>
+    <string name="field_proxy_user">Tên đăng nhập (tuỳ chọn)</string>
+    <string name="field_proxy_pass">Mật khẩu</string>
+    <string name="err_proxy_cfg">Hãy nhập máy chủ và cổng proxy hợp lệ trong Cài đặt → Kết nối.</string>
+    <string name="engine_modes_only">Chỉ dùng được ở chế độ Compat và Blind.</string>
 </resources>

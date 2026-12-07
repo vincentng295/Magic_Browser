@@ -288,11 +288,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun shape(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    /** 0 = starting, 1 = secure (ECH), 2 = error, 3 = connected but this page's site has no ECH (name visible) */
+    /** 4 = Direct / HTTP / SOCKS5 mode: not tunneled through the Worker (red broken padlock). 0 = starting, 1 = secure (ECH), 2 = error, 3 = connected but this page's site has no ECH (name visible) */
     private fun setStatus(k: Int) {
         statusKind = k
-        status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; 3 -> R.drawable.ic_lock_alert; else -> R.drawable.ic_search })
-        status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2 -> pal.error; 3 -> Color.rgb(0xF9, 0xA8, 0x25); else -> pal.onSurfaceVariant })
+        status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; 3 -> R.drawable.ic_lock_alert; 4 -> R.drawable.ic_lock_broken; else -> R.drawable.ic_search })
+        status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2, 4 -> pal.error; 3 -> Color.rgb(0xF9, 0xA8, 0x25); else -> pal.onSurfaceVariant })
     }
 
     /** Padlock with "!" when the current page's host is a Cloudflare site reached without ECH (Blind mode). */
@@ -392,6 +392,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         w.webViewClient = object : WebViewClient() {
+            override fun onReceivedHttpAuthRequest(v: WebView, h: HttpAuthHandler, host: String, realm: String?) {
+                // Credentials of the HTTP proxy (the request's host is the proxy itself)
+                if (store.mode == Store.MODE_HTTP && store.proxyUser.isNotEmpty() && host.equals(proxyHost, true)) h.proceed(store.proxyUser, store.proxyPass)
+                else super.onReceivedHttpAuthRequest(v, h, host, realm)
+            }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) {
                 if (caCert != null && signedByOurCa(e.certificate)) h.proceed() else h.cancel()
             }
@@ -634,7 +639,7 @@ class MainActivity : AppCompatActivity() {
         Executors.newSingleThreadExecutor().execute {
             for (u in listOf("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")) {
                 try {
-                    val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))) as HttpURLConnection
+                    val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
                     if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
                     conn.connectTimeout = 10000; conn.readTimeout = 10000
                     val ip = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -1012,27 +1017,55 @@ class MainActivity : AppCompatActivity() {
         label(getString(R.string.home))
         val home = field(getString(R.string.home), store.home)
         label(getString(R.string.label_connection))
-        val modeSp = segmented(Store.MODE_NAMES, store.mode)
+        var selMode = store.mode.coerceIn(0, 4)
+        val modeBtn = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { text = Store.MODE_NAMES[selMode] }
+        box.addView(modeBtn, LinearLayout.LayoutParams(-1, -2))
         val modeInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)) }
             .also { box.addView(it) }
-        fun showModeInfo() {
-            modeInfo.setText(if (modeSp.index() == 0) R.string.mode_compat_info else R.string.mode_blind_info)
-        }
-        showModeInfo()
-        modeSp.addOnButtonCheckedListener { _, _, checked -> if (checked) showModeInfo() }
+        fun View.til(): View = generateSequence(this) { it.parent as? View }.first { it is TextInputLayout }
         val worker = field("Worker hostname", store.workerHost)
         val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
         val secret = field(getString(R.string.field_secret), store.workerSecret)
-        label(getString(R.string.label_vpn))
-        TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { box.addView(it) }
+        val pxHost = field(getString(R.string.field_proxy_host), store.proxyHost)
+        val pxPort = field(getString(R.string.field_proxy_port), if (store.proxyPort > 0) store.proxyPort.toString() else "")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val pxUser = field(getString(R.string.field_proxy_user), store.proxyUser)
+        val pxPass = field(getString(R.string.field_proxy_pass), store.proxyPass)
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val vpnLabel = label(getString(R.string.label_vpn))
+        val vpnInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { box.addView(it) }
+        fun showModeInfo() {
+            modeBtn.text = Store.MODE_NAMES[selMode]
+            modeInfo.setText(when (selMode) {
+                0 -> R.string.mode_compat_info; 1 -> R.string.mode_blind_info
+                Store.MODE_DIRECT -> R.string.mode_direct_info; Store.MODE_HTTP -> R.string.mode_http_info; else -> R.string.mode_socks_info
+            })
+            val eng = selMode <= 1; val prox = selMode == Store.MODE_HTTP || selMode == Store.MODE_SOCKS
+            listOf(worker, ip, secret).forEach { it.til().visibility = if (eng) View.VISIBLE else View.GONE }
+            listOf(pxHost, pxPort).forEach { it.til().visibility = if (prox) View.VISIBLE else View.GONE }
+            listOf(pxUser, pxPass).forEach { it.til().visibility = if (selMode == Store.MODE_HTTP) View.VISIBLE else View.GONE }
+            vpnLabel.visibility = if (eng) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
+        }
+        showModeInfo()
+        modeBtn.setOnClickListener {
+            val m = androidx.appcompat.widget.PopupMenu(this, modeBtn)
+            Store.MODE_NAMES.forEachIndexed { i, n -> m.menu.add(0, i, i, n) }
+            m.setOnMenuItemClickListener { selMode = it.itemId; showModeInfo(); true }
+            m.show()
+        }
 
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.settings)).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(getString(R.string.save)) { _, _ ->
+                val port = pxPort.text.toString().trim().toIntOrNull() ?: 0
                 val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp ||
-                    modeSp.index() != store.mode || secret.text.toString().trim() != store.workerSecret
+                    selMode != store.mode || secret.text.toString().trim() != store.workerSecret ||
+                    pxHost.text.toString().trim() != store.proxyHost || port != store.proxyPort ||
+                    pxUser.text.toString() != store.proxyUser || pxPass.text.toString() != store.proxyPass
+                store.proxyHost = pxHost.text.toString().trim(); store.proxyPort = port
+                store.proxyUser = pxUser.text.toString(); store.proxyPass = pxPass.text.toString()
                 store.workerHost = worker.text.toString().trim()
                 store.forcedIp = ip.text.toString().trim()
-                store.mode = modeSp.index()
+                store.mode = selMode
                 store.workerSecret = secret.text.toString().trim()
                 store.home = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
                 store.searchEngine = engineSp.index()
@@ -1057,6 +1090,7 @@ class MainActivity : AppCompatActivity() {
 
     /** What the engine did for each connection (host, result, bytes, timings). Kept in memory only. */
     private fun showTrafficLog() {
+        if (store.mode >= Store.MODE_DIRECT) { toast(getString(R.string.engine_modes_only)); return }
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.log_title))
             .setView(monoScroll(Engine.logs().ifBlank { getString(R.string.log_empty) }))
             .setPositiveButton(getString(R.string.refresh)) { _, _ -> showTrafficLog() }
@@ -1066,6 +1100,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Walks ECH -> Worker -> /_health -> tunnel -> TLS step by step; the first ✗ is where it breaks. */
     private fun showConnTest() {
+        if (store.mode >= Store.MODE_DIRECT) { toast(getString(R.string.engine_modes_only)); return }
         toast(getString(R.string.conn_test_running))
         Executors.newSingleThreadExecutor().execute {
             val report = try { Engine.diagnose() } catch (e: Exception) { e.message ?: getString(R.string.err_generic) }
@@ -1081,7 +1116,9 @@ class MainActivity : AppCompatActivity() {
         val cr = Regex("Chrome/([\\d.]+)").find(WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)
         val msg = "Engine: " + (if (cr != null) "Chromium $cr" else getString(R.string.engine_unknown)) +
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
-            "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (Magic engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n" +
+            (if (store.mode >= Store.MODE_DIRECT)
+                "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 4)]}\n" + (if (store.mode == Store.MODE_DIRECT) "No proxy (direct connection)" else "Proxy: ${store.proxyHost}:${store.proxyPort}") + "\n\n"
+            else "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (Magic engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n") +
             getString(R.string.engine_info_hint)
         MaterialAlertDialogBuilder(this).setTitle("Magic Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
@@ -1105,7 +1142,7 @@ class MainActivity : AppCompatActivity() {
     /** Menu -> VPN Mode: opens the SOCKS5 inbound (Blind mode) and asks Magic V2Ray to route the whole device through it. */
     private fun toggleVpn() {
         if (Engine.vpnActive()) { stopVpn(true); toast(getString(R.string.vpn_off)); return }
-        if (store.mode != 1) { toast(getString(R.string.vpn_needs_blind)); return }
+        if (store.mode != 1) { toast(getString(R.string.vpn_needs_blind)); return }  // Compat, Direct, HTTP and SOCKS5 can't
         if (!ready) { toast(getString(R.string.vpn_engine_not_ready)); return }
         if (!MagicV2Ray.installed(this)) { toast(getString(R.string.vpn_needs_mv2r)); return }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -1133,10 +1170,51 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ============================== Engine ==============================
+    /** Proxy object for our own HTTP requests (downloads, exit-IP lookup), matching the selected mode. */
+    private fun javaProxy(): Proxy = when (store.mode) {
+        Store.MODE_DIRECT -> Proxy.NO_PROXY
+        Store.MODE_SOCKS -> Proxy(Proxy.Type.SOCKS, InetSocketAddress(proxyHost, proxyPort))
+        else -> Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))
+    }
+
+    /** Direct / HTTP / SOCKS5: no Worker and no local engine, the WebView talks to the network or to your proxy itself. */
+    private fun startNoEngine() {
+        try { Engine.stop() } catch (_: Throwable) {}
+        caCert = null
+        val m = store.mode
+        val host = store.proxyHost.trim(); val port = store.proxyPort
+        if (m != Store.MODE_DIRECT && (host.isEmpty() || port !in 1..65535)) { setStatus(2); showError(getString(R.string.err_proxy_cfg)); return }
+        if (m != Store.MODE_DIRECT) { proxyHost = host; proxyPort = port }
+        if (m == Store.MODE_HTTP && store.proxyUser.isNotEmpty()) {
+            val u = store.proxyUser; val pw = store.proxyPass
+            java.net.Authenticator.setDefault(object : java.net.Authenticator() {
+                override fun getPasswordAuthentication() =
+                    if (requestorType == RequestorType.PROXY) java.net.PasswordAuthentication(u, pw.toCharArray()) else null
+            })
+        } else java.net.Authenticator.setDefault(null)
+        val finish = {
+            setStatus(4); ready = true
+            fetchExitIp()
+            if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            if (m == Store.MODE_DIRECT) { finish(); return }
+            setStatus(2); showError(getString(R.string.err_proxy_override)); return
+        }
+        val b = ProxyConfig.Builder()
+        when (m) {
+            Store.MODE_DIRECT -> b.addDirect()
+            Store.MODE_HTTP -> b.addProxyRule("http://$host:$port")
+            else -> b.addProxyRule("socks5://$host:$port") // no DIRECT fallback: fail-closed
+        }
+        ProxyController.getInstance().setProxyOverride(b.build(), { it.run() }) { finish() }
+    }
+
     private fun startEngine(reuse: Boolean = false) {
         if (!reuse && Engine.vpnActive()) stopVpn(true) // restarting the engine closes the SOCKS5 inbound
         ready = false
         setStatus(0)
+        if (store.mode >= Store.MODE_DIRECT) { startNoEngine(); return }
         val worker = store.workerHost; val ip = store.forcedIp
         val mode = store.mode; val secret = store.workerSecret
         Executors.newSingleThreadExecutor().execute {
@@ -1196,7 +1274,7 @@ class MainActivity : AppCompatActivity() {
         toast(getString(R.string.dl_started, name))
         Executors.newSingleThreadExecutor().execute {
             try {
-                val conn = URL(u).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))) as HttpURLConnection
+                val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
                 if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
                 ua?.let { conn.setRequestProperty("User-Agent", it) }
                 (tab?.cookies ?: CookieManager.getInstance()).getCookie(u)?.let { conn.setRequestProperty("Cookie", it) }
