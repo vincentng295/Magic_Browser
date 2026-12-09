@@ -259,6 +259,9 @@ class MainActivity : AppCompatActivity() {
         recolor()
         alive = true
         showLastCrash()
+        // Keep a live WebView (offline New Tab page) from the very start: before, there was none until the engine
+        // was ready, and the WebView browser process idled with no WebView -> native SIGTRAP after ~10 s.
+        if (tabs.isEmpty()) newTab(null)
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
         startEngine(reuse = Engine.vpnActive())
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
@@ -1349,7 +1352,7 @@ class MainActivity : AppCompatActivity() {
         val finish = {
             setStatus(4); ready = true
             fetchExitIp()
-            if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
+            onProxyReady()
         }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             if (m == Store.MODE_DIRECT) { finish(); return }
@@ -1361,7 +1364,20 @@ class MainActivity : AppCompatActivity() {
             Store.MODE_HTTP -> b.addProxyRule("http://$host:$port")
             else -> b.addProxyRule("socks5://$host:$port") // no DIRECT fallback: fail-closed
         }
-        ProxyController.getInstance().setProxyOverride(b.build(), { it.run() }) { finish() }
+        ProxyController.getInstance().setProxyOverride(b.build(), androidx.core.content.ContextCompat.getMainExecutor(this)) { finish() }
+    }
+
+    private var startupUrlHandled = false
+
+    /** Called once the proxy override is in place (fail-closed): only now may a tab touch the network. */
+    private fun onProxyReady() {
+        val u = intent?.dataString
+        when {
+            tabs.isEmpty() -> newTab(u)
+            u != null && !startupUrlHandled -> cur?.web?.loadUrl(u)
+            cur?.ntp != true -> cur?.web?.reload()
+        }
+        startupUrlHandled = true
     }
 
     private fun startEngine(reuse: Boolean = false) {
@@ -1387,10 +1403,10 @@ class MainActivity : AppCompatActivity() {
                         setStatus(2); showError(getString(R.string.err_proxy_override)); return@runOnUiThread
                     }
                     val cfg = ProxyConfig.Builder().addProxyRule("$proxyHost:$port").build() // no DIRECT rule: fail-closed
-                    ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
+                    ProxyController.getInstance().setProxyOverride(cfg, androidx.core.content.ContextCompat.getMainExecutor(this)) {
                         setStatus(1); ready = true
                         fetchExitIp()
-                        if (tabs.isEmpty()) newTab(intent?.dataString) else cur?.web?.reload()
+                        onProxyReady()
                     }
                 }
             } catch (e: Exception) { runOnUiThread { setStatus(2); showError(e.message ?: getString(R.string.err_generic)) } }
