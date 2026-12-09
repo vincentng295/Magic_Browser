@@ -34,6 +34,7 @@ func scrub(h http.Header) {
 }
 
 func (e *core) serveClient(c net.Conn) {
+	defer recoverLog("serveClient")
 	br := bufio.NewReader(c)
 	req, err := http.ReadRequest(br)
 	if err != nil {

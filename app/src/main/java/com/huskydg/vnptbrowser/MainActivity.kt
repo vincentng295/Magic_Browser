@@ -564,16 +564,38 @@ class MainActivity : AppCompatActivity() {
     /** If the previous run crashed, show the saved stack trace so it can be copied and reported. */
     private fun showLastCrash() {
         val f = java.io.File(filesDir, App.CRASH_FILE)
-        if (!f.exists()) return
-        val text = try { f.readText() } catch (e: Exception) { "" }
+        var text = if (f.exists()) try { f.readText() } catch (e: Exception) { "" } else ""
         f.delete()
-        if (text.isBlank()) return
+        if (text.isBlank()) text = lastExitReason() ?: return
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.crash_title))
             .setMessage(text.take(3000))
             .setPositiveButton(getString(R.string.crash_copy)) { _, _ ->
                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
             }.setNegativeButton(getString(R.string.close), null).show()
+    }
+
+    /** No Java crash file: ask Android why the process died last time (native crash, low memory, signal...). Android 11+. */
+    private fun lastExitReason(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val prefs = getSharedPreferences("exitinfo", MODE_PRIVATE)
+            val seen = prefs.getLong("seen", 0L)
+            val e = am.getHistoricalProcessExitReasons(packageName, 0, 5)
+                .firstOrNull { it.timestamp > seen && it.reason != android.app.ApplicationExitInfo.REASON_USER_REQUESTED &&
+                    it.reason != android.app.ApplicationExitInfo.REASON_USER_STOPPED && it.reason != android.app.ApplicationExitInfo.REASON_EXIT_SELF &&
+                    it.reason != android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED } ?: return null
+            prefs.edit().putLong("seen", e.timestamp).apply()
+            val names = mapOf(android.app.ApplicationExitInfo.REASON_CRASH to "CRASH", android.app.ApplicationExitInfo.REASON_CRASH_NATIVE to "CRASH_NATIVE",
+                android.app.ApplicationExitInfo.REASON_SIGNALED to "SIGNALED", android.app.ApplicationExitInfo.REASON_LOW_MEMORY to "LOW_MEMORY",
+                android.app.ApplicationExitInfo.REASON_ANR to "ANR", android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE to "EXCESSIVE_RESOURCE_USAGE",
+                android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE to "INITIALIZATION_FAILURE", android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE to "PERMISSION_CHANGE",
+                android.app.ApplicationExitInfo.REASON_OTHER to "OTHER")
+            "Process exit info (Android)\nreason=${names[e.reason] ?: e.reason}\nstatus=${e.status}\ndescription=${e.description}\n" +
+                "importance=${e.importance}\npssKb=${e.pss}\nrssKb=${e.rss}\ntime=${java.util.Date(e.timestamp)}\n" +
+                "webview=${WebViewCompat.getCurrentWebViewPackage(this)?.let { it.packageName + " " + it.versionName }}"
+        } catch (_: Throwable) { null }
     }
 
     private fun sweepProfiles() {

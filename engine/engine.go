@@ -76,6 +76,7 @@ func ProxyHost() string {
 // secret: optional shared key sent to the Worker in Blind mode (empty = none).
 func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int, error) {
 	Stop()
+	setCrashDir(dir)
 	if mode != modeCompat && mode != modeBlind {
 		return 0, errors.New("unknown mode")
 	}
@@ -115,6 +116,7 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 	e.ln, e.host = ln, host
 	cur = e
 	go func() {
+		defer recoverLog("accept loop")
 		for {
 			c, err := ln.Accept()
 			if err != nil {

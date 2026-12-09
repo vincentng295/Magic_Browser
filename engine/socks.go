@@ -55,6 +55,7 @@ func StartVPN() (string, error) {
 	e.vpnURI = "socks://" + net.JoinHostPort(host, strconv.Itoa(port))
 	logf("VPN    SOCKS5 listening on %s", net.JoinHostPort(host, strconv.Itoa(port)))
 	go func() {
+		defer recoverLog("socks accept loop")
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -107,6 +108,7 @@ func socksReply(c net.Conn, code byte) {
 }
 
 func (e *core) serveSocks(c net.Conn) {
+	defer recoverLog("serveSocks")
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	host, port, err := socksHandshake(c)
