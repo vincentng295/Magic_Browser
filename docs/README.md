@@ -62,7 +62,7 @@ Sign in to Cloudflare, confirm, and the Worker is created from [`worker/`](../wo
    (or run a type-65 DoH query against `dns.cloudflare.com`). Without ECH the app shows ⚠ and blocks the connection (fail-closed).
 5. Get a Cloudflare IP: `dig +short my-proxy.<name>.workers.dev` (e.g. `172.67.x.x` or `104.21.x.x`).
    This IP is used for **both** the connection to the Worker and the ECH DoH query (`dns.cloudflare.com`), so it must be a Cloudflare IP.
-6. In the app: **Settings** → fill in **Worker hostname** and **Forced IP** → **Save**. A padlock icon in the address bar means ECH is active.
+6. In the app: **Settings** → fill in **Worker hostname** and **Outbound domain** → **Save**. A padlock icon in the address bar means ECH is active.
 7. Test it: open `https://httpbin.org/headers` and check that neither `X-Requested-With` nor `X-Forwarded-For` appears anymore.
 
 Notes when self-hosting:
@@ -70,7 +70,7 @@ Notes when self-hosting:
   and consider adding a secret key check (header/token) to `worker.js` if you worry about abuse.
 - Google sign-in may still be blocked: Cloudflare's egress IPs are datacenter IPs and the WebView may be fingerprinted.
 
-**Forced IP can also be a domain** (for example a host that your carrier whitelists, such as `api24-normal.tiktokv.com`). The engine resolves it itself: the app reads the DNS servers of the real (non-VPN) network from `ConnectivityManager`, hands them to the engine (`SetSystemDNS`), and the engine sends UDP/53 queries straight to them (pure-Go resolver, no system resolver/netd). The result is cached for 60 s. There is no fallback to a public DNS, so the lookup never leaves the carrier's DNS. The domain must resolve to a Cloudflare address, otherwise the Worker is unreachable.
+**Outbound domain** (default `alpha-rigel-core.huskydg.dpdns.org`) is the Cloudflare host the app connects to; it may also be a raw IP, or a host that your carrier whitelists (such as `api24-normal.tiktokv.com`). The engine resolves it itself: the app reads the DNS servers of the real (non-VPN) network from `ConnectivityManager`, hands them to the engine (`SetSystemDNS`), and the engine sends UDP/53 queries straight to them (pure-Go resolver, no system resolver/netd). The result is cached for 60 s. There is no fallback to a public DNS, so the lookup never leaves the carrier's DNS. The domain must resolve to a Cloudflare address, otherwise the Worker is unreachable.
 
 ## Material You (Monet) UI
 Material 3 + Dynamic Color: on Android 12+ the entire UI (address bar, bottom bar, dialogs, settings, tab grid,
@@ -85,7 +85,7 @@ Menu → **VPN Mode** sends the whole device through the engine, using [Magic V2
 1. The engine opens a **SOCKS5 inbound** on a random `127.x.y.z:port` (`engine/socks.go`). No authentication: the random address and port are the only secret.
 2. The app sends one `CONNECT` to Magic V2Ray with `uri=socks://…` and `overrides = {"traffic":{"hijackDns":true,"fakeDnsLocal":true,"sniffing":true,"routeOnly":false}}`, and `exclude=<this app>` so the engine's own traffic does not loop back into the VPN. You confirm the session in Magic V2Ray.
 3. FakeDNS + sniffing (route-only off) make Magic V2Ray hand the SOCKS5 inbound the real **domain name**, which decides the route:
-   - site behind Cloudflare (A/AAAA in Cloudflare ranges, on a Cloudflare web port) → raw TCP **directly to the Forced IP** (the "static IP" in Settings);
+   - site behind Cloudflare (A/AAAA in Cloudflare ranges, on a Cloudflare web port) → raw TCP **directly to the Outbound domain** (in Settings);
    - everything else → the **Worker** (raw TCP relay).
 4. A foreground service keeps the engine alive while the browser is in the background. VPN Mode ends from the menu, the notification, or when Magic V2Ray disconnects.
 

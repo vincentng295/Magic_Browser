@@ -18,7 +18,7 @@ class Store(ctx: Context) {
         get() = sp.getString("worker", "http-proxy.thevi917.workers.dev")!!
         set(v) = sp.edit().putString("worker", v).apply()
     var forcedIp: String
-        get() = sp.getString("ip", "172.67.168.158")!!
+        get() = sp.getString("ip", OUTBOUND_DEFAULT)!!
         set(v) = sp.edit().putString("ip", v).apply()
     /** 0 = Compat (MITM rewrite), 1 = Blind (end-to-end TLS through a TCP-relay Worker) */
     var mode: Int
@@ -100,6 +100,7 @@ class Store(ctx: Context) {
     fun clearDownloads() { sp.edit().remove("downloads").apply() }
 
     companion object {
+        const val OUTBOUND_DEFAULT = "alpha-rigel-core.huskydg.dpdns.org"
         const val REPO_URL = "https://github.com/vincentng295/Magic_Browser"
         const val HOME_DEFAULT = "https://duckduckgo.com/"
         const val F_MOBILE = "mobile"

@@ -8,7 +8,7 @@ import android.net.NetworkRequest
 import engine.Engine
 
 /**
- * Tells the engine which DNS servers the device's real (non-VPN) network uses, so a domain in "Forced IP"
+ * Tells the engine which DNS servers the device's real (non-VPN) network uses, so the "Outbound domain"
  * can be resolved by the engine itself with UDP/53 queries (no system resolver / netd involved).
  */
 object NetDns {

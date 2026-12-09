@@ -21,10 +21,10 @@ Nếu tên khác, xem file engine.aar (classes.jar) để chỉnh.
 | Cách hoạt động | App giải mã HTTPS cục bộ (CA cục bộ) rồi gửi từng request cho Worker để Worker tải trang | TLS đi thẳng từ trình duyệt tới trang đích; Worker chỉ là TCP relay thô (WebSocket ↔ TCP) |
 | Chủ Worker thấy gì | **Tất cả**: URL, nội dung, cookie, mật khẩu | Chỉ `host:port` đích, thời điểm và dung lượng. Trang `http://` thuần thì thấy bản rõ |
 | Đăng nhập Google, site khó tính | Chạy tốt hơn (đã lọc header WebView/proxy) | Có thể bị chặn (không sửa được header bên trong TLS) |
-| Site nằm sau Cloudflare | Vào được | Vào được: engine nhận biết IP Cloudflare qua DoH, bỏ qua Worker và kết nối thẳng tới IP cố định. Có ECH thì tên site được ẩn; **không có ECH thì tên site lộ với nhà mạng** và ổ khóa hiện dấu `!` cảnh báo |
+| Site nằm sau Cloudflare | Vào được | Vào được: engine nhận biết IP Cloudflare qua DoH, bỏ qua Worker và kết nối thẳng tới Outbound domain. Có ECH thì tên site được ẩn; **không có ECH thì tên site lộ với nhà mạng** và ổ khóa hiện dấu `!` cảnh báo |
 | CA cục bộ | Có dùng (chỉ tin trong app) | Chỉ dùng cho site Cloudflare có ECH (đi trực tiếp, Worker không thấy) |
 
-Cả hai chế độ đều kết nối tới Worker bằng TLS 1.3 + ECH với IP ép cố định và chặn kết nối (fail-closed) nếu không có ECH.
+Cả hai chế độ đều kết nối tới Worker bằng TLS 1.3 + ECH với Outbound domain và chặn kết nối (fail-closed) nếu không có ECH.
 Dùng **Blind** khi không hoàn toàn tin Worker (kể cả Worker của người khác); chỉ dùng **Compat** với Worker của chính bạn.
 
 ## ⚠️ Cảnh báo bảo mật (chế độ Compat): đừng dùng Worker của người lạ
@@ -62,7 +62,7 @@ Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.0
    (hoặc truy vấn DoH loại 65 tới `dns.cloudflare.com`). Không có ECH thì app sẽ báo ⚠ và chặn kết nối (fail-closed).
 5. Lấy một IP Cloudflare: `dig +short my-proxy.<tên>.workers.dev` (ví dụ `172.67.x.x` hoặc `104.21.x.x`).
    IP này dùng **chung** cho kết nối tới Worker và truy vấn DoH ECH (`dns.cloudflare.com`), nên nó phải là IP Cloudflare.
-6. Trong app: **Cài đặt** → điền **Worker hostname** và **IP ép cố định** → **Lưu**. Biểu tượng ổ khóa ở thanh địa chỉ hiện lên là ECH đang hoạt động.
+6. Trong app: **Cài đặt** → điền **Worker hostname** và **Outbound domain** → **Lưu**. Biểu tượng ổ khóa ở thanh địa chỉ hiện lên là ECH đang hoạt động.
 7. Thử: mở `https://httpbin.org/headers`, kiểm tra không còn `X-Requested-With` hay `X-Forwarded-For`.
 
 Lưu ý khi tự vận hành:
@@ -70,7 +70,7 @@ Lưu ý khi tự vận hành:
   và cân nhắc thêm kiểm tra khoá bí mật (header/token) vào `worker.js` nếu lo bị lạm dụng.
 - Đăng nhập Google có thể vẫn bị chặn: IP thoát của Cloudflare là IP datacenter và WebView có thể bị nhận diện.
 
-**IP ép cố định cũng có thể là domain** (ví dụ host được nhà mạng whitelist như `api24-normal.tiktokv.com`). Engine tự resolve: app đọc DNS của mạng thật (không phải VPN) từ `ConnectivityManager`, đưa cho engine (`SetSystemDNS`), engine gửi UDP/53 thẳng tới các DNS đó (resolver thuần Go, không qua resolver hệ thống/netd). Kết quả được cache 60 giây. Không có fallback sang DNS công cộng nên truy vấn không rời khỏi DNS của nhà mạng. Domain phải resolve ra địa chỉ Cloudflare, nếu không Worker sẽ không truy cập được.
+**Outbound domain** (mặc định `alpha-rigel-core.huskydg.dpdns.org`) là host Cloudflare mà app kết nối tới; cũng có thể điền IP, hoặc host được nhà mạng whitelist như `api24-normal.tiktokv.com`. Engine tự resolve: app đọc DNS của mạng thật (không phải VPN) từ `ConnectivityManager`, đưa cho engine (`SetSystemDNS`), engine gửi UDP/53 thẳng tới các DNS đó (resolver thuần Go, không qua resolver hệ thống/netd). Kết quả được cache 60 giây. Không có fallback sang DNS công cộng nên truy vấn không rời khỏi DNS của nhà mạng. Domain phải resolve ra địa chỉ Cloudflare, nếu không Worker sẽ không truy cập được.
 
 ## Giao diện Material You (Monet)
 Material 3 + Dynamic Color: trên Android 12+ toàn bộ UI (thanh địa chỉ, thanh dưới, dialog, cài đặt, lưới tab,
@@ -114,7 +114,7 @@ Menu → **Chế độ VPN** đưa cả thiết bị qua engine, dùng [Magic V2
 1. Engine mở **SOCKS5 inbound** ở `127.x.y.z:port` ngẫu nhiên (`engine/socks.go`). Không có xác thực: địa chỉ và port ngẫu nhiên là bí mật duy nhất.
 2. App gửi một `CONNECT` tới Magic V2Ray với `uri=socks://…` và `overrides = {"traffic":{"hijackDns":true,"fakeDnsLocal":true,"sniffing":true,"routeOnly":false}}`, kèm `exclude=<app này>` để lưu lượng của engine không bị vòng lại vào VPN. Bạn xác nhận phiên trong Magic V2Ray.
 3. FakeDNS + sniffing (route-only tắt) giúp Magic V2Ray đưa cho SOCKS5 inbound **tên miền thật**, từ đó chọn đường:
-   - web nằm sau Cloudflare (A/AAAA thuộc dải Cloudflare, cổng web của Cloudflare) → TCP thô **đi thẳng tới Forced IP** ("IP tĩnh" trong Cài đặt);
+   - web nằm sau Cloudflare (A/AAAA thuộc dải Cloudflare, cổng web của Cloudflare) → TCP thô **đi thẳng tới Outbound domain** (trong Cài đặt);
    - còn lại → **Worker** (relay TCP thô).
 4. Foreground service giữ engine sống khi trình duyệt ở nền. Tắt chế độ VPN từ menu, từ thông báo, hoặc khi Magic V2Ray ngắt kết nối.
 

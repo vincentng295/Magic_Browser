@@ -54,7 +54,7 @@
     <string name="label_connection">Kết nối</string>
     <string name="mode_compat_info">Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, nhưng chủ Worker thấy toàn bộ nội dung.</string>
     <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Không vào được site nằm sau Cloudflare, và dễ bị Google chặn đăng nhập hơn.</string>
-    <string name="field_forced_ip">IP ép cố định hoặc domain</string>
+    <string name="field_forced_ip">Outbound domain</string>
     <string name="field_secret">Worker secret (Blind, tùy chọn)</string>
     <string name="settings">Cài đặt</string>
     <string name="engine_unknown">không xác định (không phải Chromium?)</string>
@@ -80,7 +80,7 @@
     <string name="conn_test_running">Đang kiểm tra…</string>
     <string name="menu_vpn">Chế độ VPN</string>
     <string name="label_vpn">Chế độ VPN (Magic V2Ray)</string>
-    <string name="vpn_info">Chế độ VPN (chỉ Blind) mở SOCKS5 ở 127.x.y.z:port ngẫu nhiên và nhờ Magic V2Ray đưa cả thiết bị qua đó, bật Hijack DNS + FakeDNS và sniffing. Web nằm sau Cloudflare đi thẳng tới Forced IP; còn lại đi qua Worker. Chỉ TCP (không UDP/QUIC).</string>
+    <string name="vpn_info">Chế độ VPN (chỉ Blind) mở SOCKS5 ở 127.x.y.z:port ngẫu nhiên và nhờ Magic V2Ray đưa cả thiết bị qua đó, bật Hijack DNS + FakeDNS và sniffing. Web nằm sau Cloudflare đi thẳng tới Outbound domain; còn lại đi qua Worker. Chỉ TCP (không UDP/QUIC).</string>
     <string name="vpn_needs_blind">Chế độ VPN cần chế độ Blind (Cài đặt → Kết nối)</string>
     <string name="vpn_needs_mv2r">Hãy cài Magic V2Ray để dùng Chế độ VPN</string>
     <string name="vpn_engine_not_ready">Engine chưa sẵn sàng</string>

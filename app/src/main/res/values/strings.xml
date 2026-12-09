@@ -54,7 +54,7 @@
     <string name="label_connection">Connection</string>
     <string name="mode_compat_info">Compat: the app decrypts HTTPS locally and sends it to the Worker. Google sign-in and picky sites work better, but the Worker owner sees all content.</string>
     <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites behind Cloudflare are unreachable, and Google may block sign-in more often.</string>
-    <string name="field_forced_ip">Forced IP or domain</string>
+    <string name="field_forced_ip">Outbound domain</string>
     <string name="field_secret">Worker secret (Blind, optional)</string>
     <string name="settings">Settings</string>
     <string name="engine_unknown">unknown (not Chromium?)</string>
@@ -80,7 +80,7 @@
     <string name="conn_test_running">Running test…</string>
     <string name="menu_vpn">VPN Mode</string>
     <string name="label_vpn">VPN Mode (Magic V2Ray)</string>
-    <string name="vpn_info">VPN Mode (Blind only) opens a SOCKS5 inbound on a random 127.x.y.z:port and asks Magic V2Ray to send the whole device through it, with Hijack DNS + FakeDNS and sniffing on. Websites behind Cloudflare go directly to the Forced IP; everything else goes through the Worker. TCP only (no UDP/QUIC).</string>
+    <string name="vpn_info">VPN Mode (Blind only) opens a SOCKS5 inbound on a random 127.x.y.z:port and asks Magic V2Ray to send the whole device through it, with Hijack DNS + FakeDNS and sniffing on. Websites behind Cloudflare go directly to the Outbound domain; everything else goes through the Worker. TCP only (no UDP/QUIC).</string>
     <string name="vpn_needs_blind">VPN Mode needs Blind mode (Settings → Connection)</string>
     <string name="vpn_needs_mv2r">Install Magic V2Ray to use VPN Mode</string>
     <string name="vpn_engine_not_ready">The engine is not ready yet</string>
