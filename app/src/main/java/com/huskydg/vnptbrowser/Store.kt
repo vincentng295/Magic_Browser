@@ -20,6 +20,9 @@ class Store(ctx: Context) {
     var forcedIp: String
         get() = sp.getString("ip", OUTBOUND_DEFAULT)!!
         set(v) = sp.edit().putString("ip", v).apply()
+    /** What the engine actually connects to: the Outbound domain, or the Worker's own host when that field is left empty. */
+    val outboundHost: String
+        get() = forcedIp.trim().ifEmpty { workerHost.trim() }
     /** 0 = Compat (MITM rewrite), 1 = Blind (end-to-end TLS through a TCP-relay Worker) */
     var mode: Int
         get() = sp.getInt("mode", 0)

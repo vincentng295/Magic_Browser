@@ -1275,7 +1275,7 @@ class MainActivity : AppCompatActivity() {
             "\nWebView provider: ${pkg?.packageName} ${pkg?.versionName}" +
             (if (store.mode >= Store.MODE_DIRECT)
                 "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 4)]}\n" + (if (store.mode == Store.MODE_DIRECT) "No proxy (direct connection)" else "Proxy: ${store.proxyHost}:${store.proxyPort}") + "\n\n"
-            else "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (Magic engine)\nWorker: ${store.workerHost} → ${store.forcedIp} (ECH)\n\n") +
+            else "\nMode: ${Store.MODE_NAMES[store.mode.coerceIn(0, 1)]}\nProxy: $proxyHost:$proxyPort (Magic engine)\nWorker: ${store.workerHost} → ${store.outboundHost} (ECH)\n\n") +
             getString(R.string.engine_info_hint)
         MaterialAlertDialogBuilder(this).setTitle("Magic Browser").setMessage(msg).setPositiveButton("OK", null).show()
     }
@@ -1385,7 +1385,7 @@ class MainActivity : AppCompatActivity() {
         ready = false
         setStatus(0)
         if (store.mode >= Store.MODE_DIRECT) { startNoEngine(); return }
-        val worker = store.workerHost; val ip = store.forcedIp
+        val worker = store.workerHost; val ip = store.outboundHost
         val mode = store.mode; val secret = store.workerSecret
         Executors.newSingleThreadExecutor().execute {
             try {
