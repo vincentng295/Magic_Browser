@@ -627,7 +627,8 @@ class MainActivity : AppCompatActivity() {
             val e = am.getHistoricalProcessExitReasons(packageName, 0, 5)
                 .firstOrNull { it.timestamp > seen && it.reason != android.app.ApplicationExitInfo.REASON_USER_REQUESTED &&
                     it.reason != android.app.ApplicationExitInfo.REASON_USER_STOPPED && it.reason != android.app.ApplicationExitInfo.REASON_EXIT_SELF &&
-                    it.reason != android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED } ?: return null
+                    it.reason != android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED &&
+                    !(it.reason == android.app.ApplicationExitInfo.REASON_OTHER && it.description?.contains("isolated not needed") == true) } ?: return null
             prefs.edit().putLong("seen", e.timestamp).apply()
             val names = mapOf(android.app.ApplicationExitInfo.REASON_CRASH to "CRASH", android.app.ApplicationExitInfo.REASON_CRASH_NATIVE to "CRASH_NATIVE",
                 android.app.ApplicationExitInfo.REASON_SIGNALED to "SIGNALED", android.app.ApplicationExitInfo.REASON_LOW_MEMORY to "LOW_MEMORY",
