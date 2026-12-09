@@ -637,8 +637,23 @@ class MainActivity : AppCompatActivity() {
                 android.app.ApplicationExitInfo.REASON_OTHER to "OTHER")
             "Process exit info (Android)\nreason=${names[e.reason] ?: e.reason}\nstatus=${e.status}\ndescription=${e.description}\n" +
                 "importance=${e.importance}\npssKb=${e.pss}\nrssKb=${e.rss}\ntime=${java.util.Date(e.timestamp)}\n" +
-                "webview=${WebViewCompat.getCurrentWebViewPackage(this)?.let { it.packageName + " " + it.versionName }}"
+                "webview=${WebViewCompat.getCurrentWebViewPackage(this)?.let { it.packageName + " " + it.versionName }}" + tombstoneHints(e)
         } catch (_: Throwable) { null }
+    }
+
+    /** Native crashes carry a tombstone: pull its readable strings (library paths, thread names, symbols) to see which library crashed. */
+    private fun tombstoneHints(e: android.app.ApplicationExitInfo): String {
+        if (e.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) return ""
+        return try {
+            val bytes = e.traceInputStream?.use { it.readBytes() } ?: return "\ntombstone: not available"
+            val out = LinkedHashSet<String>(); val sb = StringBuilder()
+            for (x in bytes) {
+                val c = x.toInt() and 0xFF
+                if (c in 32..126) sb.append(c.toChar()) else { if (sb.length >= 5) out.add(sb.toString()); sb.setLength(0) }
+            }
+            if (sb.length >= 5) out.add(sb.toString())
+            "\ntombstone (${bytes.size} bytes) strings:\n" + out.take(200).joinToString("\n")
+        } catch (_: Throwable) { "\ntombstone: unreadable" }
     }
 
     private fun sweepProfiles() {
