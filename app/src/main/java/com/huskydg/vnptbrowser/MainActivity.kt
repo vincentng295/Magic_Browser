@@ -397,6 +397,18 @@ class MainActivity : AppCompatActivity() {
                 if (store.mode == Store.MODE_HTTP && store.proxyUser.isNotEmpty() && host.equals(proxyHost, true)) h.proceed(store.proxyUser, store.proxyPass)
                 else super.onReceivedHttpAuthRequest(v, h, host, realm)
             }
+            // Without this, the death of the WebView renderer process kills the whole app (no Java stack trace, so no crash dialog)
+            override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                try {
+                    java.io.File(filesDir, App.CRASH_FILE).writeText(
+                        "WebView renderer process gone\ndidCrash=${d.didCrash()} (false = killed by the system, e.g. low memory)\n" +
+                        "priorityAtExit=${if (Build.VERSION.SDK_INT >= 26) d.rendererPriorityAtExit() else -1}\nurl=${tab.url}\nprofile=${tab.profile}\n" +
+                        "webview=${WebViewCompat.getCurrentWebViewPackage(this@MainActivity)?.let { it.packageName + " " + it.versionName }}")
+                } catch (_: Throwable) {}
+                toast("WebView renderer stopped (${if (d.didCrash()) "crash" else "killed"}), tab reset")
+                closeTab(tab) // destroys the dead WebView; opens a fresh tab if it was the last one
+                return true
+            }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) {
                 if (caCert != null && signedByOurCa(e.certificate)) h.proceed() else h.cancel()
             }
