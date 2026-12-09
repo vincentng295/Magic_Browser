@@ -18,7 +18,7 @@ class MenuActions(
     val share: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
     val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
-    val clearData: () -> Unit, val trafficLog: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
+    val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
     val vpnActive: () -> Boolean,
 )
 
@@ -65,6 +65,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         val tools = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         tools.addView(row(R.drawable.ic_delete, R.string.menu_clear_data, a.clearData))
         tools.addView(row(R.drawable.ic_file, R.string.menu_traffic_log, a.trafficLog))
+        tools.addView(row(R.drawable.ic_file, R.string.menu_crash_logs, a.crashLogs))
         tools.addView(row(R.drawable.ic_refresh, R.string.menu_conn_test, a.connTest))
         tools.addView(row(R.drawable.ic_info, R.string.menu_engine_info, a.engineInfo))
         val chevron = icon(R.drawable.ic_arrow_down, pal.onSurfaceVariant)

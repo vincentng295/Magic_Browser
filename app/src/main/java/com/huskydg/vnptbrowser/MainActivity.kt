@@ -567,12 +567,54 @@ class MainActivity : AppCompatActivity() {
         var text = if (f.exists()) try { f.readText() } catch (e: Exception) { "" } else ""
         f.delete()
         if (text.isBlank()) text = lastExitReason() ?: return
+        appendCrashHistory(text)
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.crash_title))
             .setMessage(text.take(3000))
             .setPositiveButton(getString(R.string.crash_copy)) { _, _ ->
                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
             }.setNegativeButton(getString(R.string.close), null).show()
+    }
+
+    // Crash logs are kept in the app's private storage: filesDir/crash_history.txt (oldest first, newest last, capped at ~100 KB).
+    // last_crash.txt only holds the crash waiting to be shown at next launch; it is moved here once shown.
+    private fun crashHistoryFile() = java.io.File(filesDir, "crash_history.txt")
+
+    private fun appendCrashHistory(text: String) {
+        try {
+            val f = crashHistoryFile()
+            val old = if (f.exists()) f.readText() else ""
+            f.writeText((old + "=== ${java.util.Date()} ===\n$text\n\n").takeLast(100_000))
+        } catch (_: Throwable) {}
+    }
+
+    /** Menu → More tools → Crash logs: read, export to Downloads, or clear. */
+    private fun showCrashLogs() {
+        val f = crashHistoryFile()
+        val text = try { if (f.exists()) f.readText() else "" } catch (_: Exception) { "" }
+        val b = MaterialAlertDialogBuilder(this).setTitle(getString(R.string.crash_logs_title))
+        if (text.isBlank()) { b.setMessage(getString(R.string.crash_logs_empty)).setPositiveButton(getString(R.string.close), null).show(); return }
+        b.setView(monoScroll(text))
+            .setPositiveButton(getString(R.string.crash_export)) { _, _ -> exportCrashLogs(text) }
+            .setNeutralButton(getString(R.string.crash_clear)) { _, _ -> f.delete(); toast(getString(R.string.cleared)) }
+            .setNegativeButton(getString(R.string.close), null).show()
+    }
+
+    private fun exportCrashLogs(text: String) {
+        val name = "magic-browser-crash-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) + ".txt"
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val v = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+                contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+                toast(getString(R.string.crash_exported, name)); return
+            }
+        } catch (_: Throwable) {}
+        // Android < 10 or the save failed: hand the text to the share sheet
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
     }
 
     /** No Java crash file: ask Android why the process died last time (native crash, low memory, signal...). Android 11+. */
@@ -945,6 +987,7 @@ class MainActivity : AppCompatActivity() {
             cthulhuConfig = { showCthulhu() },
             clearData = { clearData() },
             trafficLog = { showTrafficLog() },
+            crashLogs = { showCrashLogs() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
             vpnActive = { Engine.vpnActive() },

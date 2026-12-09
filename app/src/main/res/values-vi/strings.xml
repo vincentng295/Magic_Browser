@@ -199,4 +199,10 @@
     <string name="field_proxy_pass">Mật khẩu</string>
     <string name="err_proxy_cfg">Hãy nhập máy chủ và cổng proxy hợp lệ trong Cài đặt → Kết nối.</string>
     <string name="engine_modes_only">Chỉ dùng được ở chế độ Compat và Blind.</string>
+    <string name="menu_crash_logs">Nhật ký crash</string>
+    <string name="crash_logs_title">Nhật ký crash</string>
+    <string name="crash_logs_empty">Chưa có nhật ký crash nào</string>
+    <string name="crash_export">Xuất</string>
+    <string name="crash_clear">Xóa</string>
+    <string name="crash_exported">Đã lưu vào Downloads/%1$s</string>
 </resources>
