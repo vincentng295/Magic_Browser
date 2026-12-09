@@ -652,8 +652,69 @@ class MainActivity : AppCompatActivity() {
                 if (c in 32..126) sb.append(c.toChar()) else { if (sb.length >= 5) out.add(sb.toString()); sb.setLength(0) }
             }
             if (sb.length >= 5) out.add(sb.toString())
-            "\ntombstone (${bytes.size} bytes) strings:\n" + out.take(200).joinToString("\n")
+            val summary = try { tombstoneSummary(bytes) } catch (_: Throwable) { "(could not decode)" }
+            "\ntombstone summary:\n$summary\ntombstone (${bytes.size} bytes) strings:\n" + out.take(80).joinToString("\n")
         } catch (_: Throwable) { "\ntombstone: unreadable" }
+    }
+
+    /** Minimal protobuf walk: calls f(fieldNumber, wireType, varintValue, start, end) for each field in b[start, end). */
+    private fun pbWalk(b: ByteArray, start: Int, end: Int, f: (Int, Int, Long, Int, Int) -> Unit) {
+        var p = start
+        fun varint(): Long { var v = 0L; var sh = 0; while (true) { val x = b[p++].toInt() and 0xFF; v = v or ((x and 0x7F).toLong() shl sh); if (x < 0x80) return v; sh += 7 } }
+        while (p < end) {
+            val tag = varint(); val num = (tag shr 3).toInt()
+            when ((tag and 7).toInt()) {
+                0 -> f(num, 0, varint(), 0, 0)
+                1 -> { f(num, 1, 0, p, p + 8); p += 8 }
+                2 -> { val l = varint().toInt(); f(num, 2, 0, p, p + l); p += l }
+                5 -> { f(num, 5, 0, p, p + 4); p += 4 }
+                else -> return
+            }
+        }
+    }
+
+    /** Decodes the parts of an Android tombstone (tombstone.proto) that matter: signal, abort message, and the CRASHING thread's backtrace. */
+    private fun tombstoneSummary(b: ByteArray): String {
+        var tid = -1L; var abortMsg = ""; var sig = ""
+        val causes = ArrayList<String>()
+        val threads = HashMap<Long, IntArray>()
+        pbWalk(b, 0, b.size) { n, w, v, s, e ->
+            if (n == 6 && w == 0) tid = v
+            else if (n == 14 && w == 2) abortMsg = String(b, s, e - s)
+            else if (n == 10 && w == 2) {
+                var nm = ""; var cn = ""
+                pbWalk(b, s, e) { n2, w2, _, s2, e2 -> if (n2 == 2 && w2 == 2) nm = String(b, s2, e2 - s2) else if (n2 == 4 && w2 == 2) cn = String(b, s2, e2 - s2) }
+                sig = "$nm $cn"
+            } else if (n == 15 && w == 2) {
+                pbWalk(b, s, e) { n2, w2, _, s2, e2 -> if (n2 == 1 && w2 == 2) causes.add(String(b, s2, e2 - s2)) }
+            } else if (n == 16 && w == 2) {
+                var key = -1L; var vs = 0; var ve = 0
+                pbWalk(b, s, e) { n2, w2, v2, s2, e2 -> if (n2 == 1 && w2 == 0) key = v2 else if (n2 == 2 && w2 == 2) { vs = s2; ve = e2 } }
+                threads[key] = intArrayOf(vs, ve)
+            }
+        }
+        val sb = StringBuilder("crashing tid=$tid signal=$sig\n")
+        if (abortMsg.isNotEmpty()) sb.append("abort message: $abortMsg\n")
+        causes.forEach { sb.append("cause: $it\n") }
+        val r = threads[tid]
+        if (r == null) sb.append("(crashing thread not found among ${threads.size} threads)\n")
+        else {
+            var name = ""; val frames = ArrayList<String>()
+            pbWalk(b, r[0], r[1]) { n, w, _, s, e ->
+                if (n == 2 && w == 2) name = String(b, s, e - s)
+                else if (n == 4 && w == 2) {
+                    var fn = ""; var file = ""; var off = 0L; var pc = 0L
+                    pbWalk(b, s, e) { n3, w3, v3, s3, e3 ->
+                        if (n3 == 1 && w3 == 0) pc = v3 else if (n3 == 4 && w3 == 2) fn = String(b, s3, e3 - s3)
+                        else if (n3 == 5 && w3 == 0) off = v3 else if (n3 == 6 && w3 == 2) file = String(b, s3, e3 - s3)
+                    }
+                    frames.add("#${frames.size} $file ${fn.ifEmpty { "?" }}+$off (rel_pc=0x${pc.toString(16)})")
+                }
+            }
+            sb.append("crashing thread: $name\n")
+            frames.take(40).forEach { sb.append(it).append('\n') }
+        }
+        return sb.toString()
     }
 
     private fun sweepProfiles() {
