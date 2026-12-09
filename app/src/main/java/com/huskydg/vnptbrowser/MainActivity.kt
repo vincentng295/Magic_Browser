@@ -32,11 +32,13 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.*
 import android.widget.*
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
@@ -254,7 +256,20 @@ class MainActivity : AppCompatActivity() {
         rootFrame = FrameLayout(this)
         rootFrame.addView(mainCol, FrameLayout.LayoutParams(-1, -1))
         rootFrame.addView(fullHolder, FrameLayout.LayoutParams(-1, -1))
+        // targetSdk 35+ forces edge-to-edge: pad the root by the system bars / cutout / IME ourselves.
+        // (Bars are hidden in video fullscreen, so the insets drop to 0 and fullHolder still fills the screen.)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(rootFrame) { v, insets ->
+            val b = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
         setContentView(rootFrame)
+        // targetSdk 36+: onBackPressed() is no longer called (predictive back) -> use the dispatcher
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { handleBack(this) }
+        })
 
         recolor()
         alive = true
@@ -329,6 +344,7 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = !n; isAppearanceLightNavigationBars = !n
         }
         mainCol.setBackgroundColor(pal.surface)
+        rootFrame.setBackgroundColor(pal.surface)
         topBar.setBackgroundColor(pal.surface)
         urlPill.background = shape(pal.surfaceContainerHigh, 24)
         urlBar.setTextColor(pal.onSurface); urlBar.setHintTextColor(pal.onSurfaceVariant)
@@ -740,6 +756,7 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = !n && !iso; isAppearanceLightNavigationBars = !n && !iso
         }
         mainCol.setBackgroundColor(if (iso) ISO_BG else pal.surface)
+        rootFrame.setBackgroundColor(if (iso) ISO_BG else pal.surface)
         topBar.setBackgroundColor(if (iso) ISO_BG else pal.surface)
         urlPill.background = shape(if (iso) ISO_PILL else pal.surfaceContainerHigh, 24)
         urlBar.setTextColor(if (iso) ISO_TEXT else pal.onSurface); urlBar.setHintTextColor(if (iso) ISO_SUB else pal.onSurfaceVariant)
@@ -1496,7 +1513,7 @@ class MainActivity : AppCompatActivity() {
         intent.dataString?.let { go(it) }
     }
 
-    @Deprecated("") override fun onBackPressed() {
+    private fun handleBack(cb: OnBackPressedCallback) {
         val w = cur?.web
         when {
             page != null -> { if (page?.onBack() != true) closePage() }
@@ -1505,7 +1522,7 @@ class MainActivity : AppCompatActivity() {
             findBar.visibility == View.VISIBLE -> closeFind()
             w != null && w.canGoBack() -> w.goBack()
             tabs.size > 1 -> cur?.let { closeTab(it) }
-            else -> super.onBackPressed()
+            else -> { cb.isEnabled = false; onBackPressedDispatcher.onBackPressed(); cb.isEnabled = true }
         }
     }
 
