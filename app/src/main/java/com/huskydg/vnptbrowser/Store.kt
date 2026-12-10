@@ -30,45 +30,57 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
 
     /** Name of the WebView profile holding this profile's cookies/storage/cache; null for the main profile (WebView's default). */
     val webProfile: String? get() = if (isMain) null else webProfileName(profileId)
-    /** How many settings this profile overrides (always 0 for the main profile). */
-    fun overrideCount() = if (isMain) 0 else SETTING_KEYS.count { sp.contains(it) }
+    /**
+     * Connection settings (mode, Worker, Outbound, secret, proxy) are one group: a profile either inherits all of it
+     * from the main profile (default) or has its own complete copy. They never mix.
+     */
+    val ownConnection: Boolean get() = !isMain && sp.getBoolean("conn_own", false)
+    private fun rc(k: String) = if (isMain || (ownConnection && sp.contains(k))) sp else main
+    /** Switches this profile between its own connection settings (starting from a copy of the current ones) and the main profile's. */
+    fun useOwnConnection(own: Boolean) {
+        if (isMain || own == ownConnection) return
+        sp.edit().apply {
+            if (own) {
+                putString("worker", workerHost); putString("ip", forcedIp); putInt("mode", mode); putString("pxhost", proxyHost)
+                putInt("pxport", proxyPort); putString("pxuser", proxyUser); putString("pxpass", proxyPass); putString("secret", workerSecret)
+            }
+            putBoolean("conn_own", own)
+        }.apply()
+    }
+    /** How many settings this profile overrides (always 0 for the main profile); its own connection counts as one. */
+    fun overrideCount() = if (isMain) 0 else SETTING_KEYS.count { it !in CONNECTION_KEYS && sp.contains(it) } + if (ownConnection) 1 else 0
     /** Drops every override: the profile follows the main profile again. Its own data is kept. */
-    fun resetToMain() { if (!isMain) sp.edit().apply { SETTING_KEYS.forEach { remove(it) } }.apply() }
-    /** Writes the whole connection group at once so a profile's connection never mixes its own and inherited fields. */
-    fun pinConnection() { if (!isMain) sp.edit().apply {
-        putString("worker", workerHost); putString("ip", forcedIp); putInt("mode", mode); putString("pxhost", proxyHost)
-        putInt("pxport", proxyPort); putString("pxuser", proxyUser); putString("pxpass", proxyPass); putString("secret", workerSecret)
-    }.apply() }
+    fun resetToMain() { if (!isMain) sp.edit().apply { SETTING_KEYS.forEach { remove(it) }; remove("conn_own") }.apply() }
 
     var workerHost: String
-        get() = rd("worker").getString("worker", "http-proxy.thevi917.workers.dev")!!
+        get() = rc("worker").getString("worker", "http-proxy.thevi917.workers.dev")!!
         set(v) = sp.edit().putString("worker", v).apply()
     var forcedIp: String
-        get() = rd("ip").getString("ip", OUTBOUND_DEFAULT)!!
+        get() = rc("ip").getString("ip", OUTBOUND_DEFAULT)!!
         set(v) = sp.edit().putString("ip", v).apply()
     /** What the engine actually connects to: the Outbound domain, or the Worker's own host when that field is left empty. */
     val outboundHost: String
         get() = forcedIp.trim().ifEmpty { workerHost.trim() }
     /** 0 = Compat (MITM rewrite), 1 = Blind (end-to-end TLS through a TCP-relay Worker) */
     var mode: Int
-        get() = rd("mode").getInt("mode", 0)
+        get() = rc("mode").getInt("mode", 0)
         set(v) = sp.edit().putInt("mode", v).apply()
     /** Upstream proxy for HTTP / SOCKS5 modes (no Worker, no engine). */
     var proxyHost: String
-        get() = rd("pxhost").getString("pxhost", "") ?: ""
+        get() = rc("pxhost").getString("pxhost", "") ?: ""
         set(v) = sp.edit().putString("pxhost", v).apply()
     var proxyPort: Int
-        get() = rd("pxport").getInt("pxport", 0)
+        get() = rc("pxport").getInt("pxport", 0)
         set(v) = sp.edit().putInt("pxport", v).apply()
     var proxyUser: String
-        get() = rd("pxuser").getString("pxuser", "") ?: ""
+        get() = rc("pxuser").getString("pxuser", "") ?: ""
         set(v) = sp.edit().putString("pxuser", v).apply()
     var proxyPass: String
-        get() = rd("pxpass").getString("pxpass", "") ?: ""
+        get() = rc("pxpass").getString("pxpass", "") ?: ""
         set(v) = sp.edit().putString("pxpass", v).apply()
     /** Optional shared secret for Blind mode (must match SECRET in worker.js) */
     var workerSecret: String
-        get() = rd("secret").getString("secret", "")!!
+        get() = rc("secret").getString("secret", "")!!
         set(v) = sp.edit().putString("secret", v).apply()
     var home: String
         get() = rd("home").getString("home", HOME_DEFAULT)!!.let { if (it == "https://example.com") HOME_DEFAULT else it }
@@ -151,6 +163,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         /** Settings a profile can override. Everything else (bookmarks, history, downloads, fingerprint seed) is always per profile. */
         val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "home", "desktop",
             "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom")
+        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret")
         fun webProfileName(id: String) = WEB_PREFIX + id
 
         private fun mainSp(ctx: Context) = ctx.getSharedPreferences("vnpt", Context.MODE_PRIVATE)

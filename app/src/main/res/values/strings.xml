@@ -219,4 +219,5 @@
     <string name="profile_settings_note">Profile \"%1$s\": settings you do not change follow the main profile (%2$d changed here).</string>
     <string name="profile_follow_main">Follow main profile settings</string>
     <string name="profile_follow_done">Settings now follow the main profile</string>
+    <string name="profile_conn_inherit">Use the main profile connection (proxy/Worker)</string>
 </resources>

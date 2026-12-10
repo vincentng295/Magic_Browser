@@ -128,7 +128,7 @@ Engine được build từ `cthulhu/` ra `app/src/main/assets/cthulhu.js` (CI t�
 
 ## Hồ sơ người dùng
 
-Menu → *Hồ sơ* cho phép tạo nhiều hồ sơ. Mỗi hồ sơ có cookie, bộ nhớ, cache, dấu trang, lịch sử, tải xuống và seed vân tay riêng. Cài đặt được kế thừa từ hồ sơ chính: khi bạn chưa đổi một mục trong hồ sơ thì nó vẫn theo hồ sơ chính, và đổi ở đó chỉ ảnh hưởng hồ sơ đó. Đổi phần kết nối (chế độ, Worker, proxy) sẽ ghim cả nhóm kết nối vào hồ sơ. *Cài đặt → Theo cài đặt của hồ sơ chính* xóa các mục đã đổi riêng. Chuyển hồ sơ sẽ khởi động lại giao diện (đóng các tab đang mở, tắt Chế độ VPN) để engine/proxy chạy với cài đặt kết nối của hồ sơ mới.
+Menu → *Hồ sơ* cho phép tạo nhiều hồ sơ. Mỗi hồ sơ có cookie, bộ nhớ, cache, dấu trang, lịch sử, tải xuống và seed vân tay riêng. Cài đặt được kế thừa từ hồ sơ chính: khi bạn chưa đổi một mục trong hồ sơ thì nó vẫn theo hồ sơ chính, và đổi ở đó chỉ ảnh hưởng hồ sơ đó. Phần kết nối (chế độ, Worker, proxy) là một nhóm: hồ sơ hoặc dùng kết nối của hồ sơ chính (mặc định) hoặc dùng kết nối riêng, chọn bằng công tắc trong Cài đặt. *Cài đặt → Theo cài đặt của hồ sơ chính* xóa các mục đã đổi riêng. Chuyển hồ sơ sẽ khởi động lại giao diện (đóng các tab đang mở, tắt Chế độ VPN) để engine/proxy chạy với cài đặt kết nối của hồ sơ mới.
 
 ## Tab độc lập (chống dấu vân tay)
 

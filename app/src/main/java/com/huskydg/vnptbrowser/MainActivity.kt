@@ -1319,6 +1319,30 @@ class MainActivity : AppCompatActivity() {
             vpnLabel.visibility = if (eng) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
         }
         showModeInfo()
+        // User profile: inherit the whole connection from the main profile (fields shown read-only) or keep its own
+        val mainSt = if (store.isMain) store else Store(this, Store.MAIN)
+        val connFields = listOf(worker, ip, secret, pxHost, pxPort, pxUser, pxPass)
+        var inherit = !store.isMain && !store.ownConnection
+        var ownSnap: Pair<List<String>, Int>? = null
+        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit }
+        fun fillConn(src: Store) {
+            selMode = src.mode.coerceIn(0, 4)
+            listOf(src.workerHost, src.forcedIp, src.workerSecret, src.proxyHost, if (src.proxyPort > 0) src.proxyPort.toString() else "", src.proxyUser, src.proxyPass)
+                .forEachIndexed { i, t -> connFields[i].setText(t) }
+            showModeInfo()
+        }
+        if (!store.isMain) {
+            val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+                text = getString(R.string.profile_conn_inherit); isChecked = inherit; textSize = 15f; setTextColor(pal.onSurface)
+                setOnCheckedChangeListener { _, c ->
+                    if (c) { ownSnap = connFields.map { it.text.toString() } to selMode; fillConn(mainSt) }
+                    else ownSnap?.let { (t, m) -> t.forEachIndexed { i, x -> connFields[i].setText(x) }; selMode = m; showModeInfo() }
+                    inherit = c; lockConn()
+                }
+            }
+            box.addView(sw, box.indexOfChild(modeBtn), LinearLayout.LayoutParams(-1, -2))
+            lockConn()
+        }
         modeBtn.setOnClickListener {
             val m = androidx.appcompat.widget.PopupMenu(this, modeBtn)
             Store.MODE_NAMES.forEachIndexed { i, n -> m.menu.add(0, i, i, n) }
@@ -1331,20 +1355,20 @@ class MainActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(getString(R.string.save)) { _, _ ->
                 val port = pxPort.text.toString().trim().toIntOrNull() ?: 0
-                val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp ||
-                    selMode != store.mode || secret.text.toString().trim() != store.workerSecret ||
-                    pxHost.text.toString().trim() != store.proxyHost || port != store.proxyPort ||
-                    pxUser.text.toString() != store.proxyUser || pxPass.text.toString() != store.proxyPass
+                fun connSig() = listOf(store.workerHost, store.forcedIp, store.mode, store.proxyHost, store.proxyPort, store.proxyUser, store.proxyPass, store.workerSecret)
+                val before = connSig()
                 // Only settings that actually changed are written: in a user profile an untouched setting keeps following the main profile
-                if (changed) {
+                if (!store.isMain && inherit) store.useOwnConnection(false)
+                else {
+                    if (!store.isMain) store.useOwnConnection(true) // own connection: starts as a copy, then takes the fields below
                     store.proxyHost = pxHost.text.toString().trim(); store.proxyPort = port
                     store.proxyUser = pxUser.text.toString(); store.proxyPass = pxPass.text.toString()
                     store.workerHost = worker.text.toString().trim()
                     store.forcedIp = ip.text.toString().trim()
                     store.mode = selMode
                     store.workerSecret = secret.text.toString().trim()
-                    store.pinConnection() // the profile's connection becomes self-contained
                 }
+                val changed = connSig() != before
                 val newHome = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
                 if (newHome != store.home) store.home = newHome
                 if (engineSp.index() != store.searchEngine) store.searchEngine = engineSp.index()

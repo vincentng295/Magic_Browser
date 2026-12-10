@@ -219,4 +219,5 @@
     <string name="profile_settings_note">Hồ sơ \"%1$s\": cài đặt bạn không đổi sẽ theo hồ sơ chính (%2$d mục đã đổi riêng).</string>
     <string name="profile_follow_main">Theo cài đặt của hồ sơ chính</string>
     <string name="profile_follow_done">Cài đặt đã theo hồ sơ chính</string>
+    <string name="profile_conn_inherit">Dùng kết nối (proxy/Worker) của hồ sơ chính</string>
 </resources>

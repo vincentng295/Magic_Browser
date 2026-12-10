@@ -128,7 +128,7 @@ The engine is built from `cthulhu/` into `app/src/main/assets/cthulhu.js` (CI do
 
 ## Profiles
 
-Menu → *Profile* lets you create several user profiles. Each has its own cookies, storage, cache, bookmarks, history, downloads and fingerprint seed. Settings are inherited from the main profile: until you change a setting inside a profile it keeps following the main one, and changing it there only affects that profile. Changing the connection (mode, Worker, proxy) pins the whole connection group to the profile. *Settings → Follow main profile settings* drops a profile's overrides. Switching profiles restarts the browser UI (open tabs are closed, VPN Mode is stopped) so the proxy/engine starts with the new profile's connection settings.
+Menu → *Profile* lets you create several user profiles. Each has its own cookies, storage, cache, bookmarks, history, downloads and fingerprint seed. Settings are inherited from the main profile: until you change a setting inside a profile it keeps following the main one, and changing it there only affects that profile. The connection (mode, Worker, proxy) is one group: a profile either uses the main profile's connection (default) or its own, chosen with a switch in Settings. *Settings → Follow main profile settings* drops a profile's overrides. Switching profiles restarts the browser UI (open tabs are closed, VPN Mode is stopped) so the proxy/engine starts with the new profile's connection settings.
 
 ## Isolated tabs (anti-fingerprint)
 
