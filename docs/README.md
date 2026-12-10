@@ -126,6 +126,10 @@ Not available yet: incognito tabs (multi-profile WebView may not apply the proxy
 
 The engine is built from `cthulhu/` into `app/src/main/assets/cthulhu.js` (CI does this automatically). For a local build: `cd cthulhu && npm install && npm run build:android`.
 
+## Profiles
+
+Menu → *Profile* lets you create several user profiles. Each has its own cookies, storage, cache, bookmarks, history, downloads and fingerprint seed. Settings are inherited from the main profile: until you change a setting inside a profile it keeps following the main one, and changing it there only affects that profile. Changing the connection (mode, Worker, proxy) pins the whole connection group to the profile. *Settings → Follow main profile settings* drops a profile's overrides. Switching profiles restarts the browser UI (open tabs are closed, VPN Mode is stopped) so the proxy/engine starts with the new profile's connection settings.
+
 ## Isolated tabs (anti-fingerprint)
 
 Unlike Chrome's Incognito, which sites can often recognize, Magic Browser has **Isolated tabs** (menu → *Isolated tab*): every one runs in a brand-new temporary WebView profile with its own cookies, storage and cache, so to a site it looks like a different, ordinary browser rather than a private window. Each isolated tab also gets its own fresh fingerprint seed for the spoofing engine (canvas, audio, WebGL, fonts, navigator…), even if fingerprint spoofing is off for normal tabs.

@@ -19,6 +19,7 @@ class MenuActions(
     val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
+    val profiles: () -> Unit, val profileName: String,
     val vpnActive: () -> Boolean,
 )
 
@@ -48,6 +49,8 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
             Tile(R.drawable.ic_settings, R.string.settings, a.settings))))
 
         root.addView(ui.divider(), LinearLayout.LayoutParams(-1, ui.dp(1)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })
+
+        root.addView(row(R.drawable.ic_person, ctx.getString(R.string.profile_current, a.profileName), a.profiles))
 
         root.addView(switchRow(R.drawable.ic_desktop, ctx.getString(R.string.menu_desktop), null, store.desktop,
             { on -> a.setDesktop(on) }))
@@ -126,12 +129,14 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         layoutParams = LinearLayout.LayoutParams(ui.dp(56), ui.dp(40))
     }
 
-    private fun row(res: Int, title: Int, action: () -> Unit): View = LinearLayout(ctx).apply {
+    private fun row(res: Int, title: Int, action: () -> Unit): View = row(res, ctx.getString(title), action)
+
+    private fun row(res: Int, title: String, action: () -> Unit): View = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL; minimumHeight = ui.dp(52)
         setPadding(ui.dp(24), 0, ui.dp(24), 0); background = ui.ripple(false); isClickable = true
         setOnClickListener { dialog.dismiss(); action() }
         addView(icon(res))
-        addView(ui.tv(ctx.getString(title), 16f, pal.onSurface), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(24) })
+        addView(ui.tv(title, 16f, pal.onSurface), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(24) })
     }
 
     private fun switchRow(res: Int, title: String, sub: String?, on: Boolean, onToggle: (Boolean) -> Unit, onRow: (() -> Unit)? = null): View {

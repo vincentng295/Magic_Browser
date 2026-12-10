@@ -173,6 +173,7 @@ class MainActivity : AppCompatActivity() {
     // ============================== UI ==============================
     override fun onCreate(s: Bundle?) {
         store = Store(this)
+        if (!store.isMain && !isolatedSupported()) { Store.setActive(this, Store.MAIN); store = Store(this) } // no WebView profiles: user profiles can't keep their data apart
         applyNightMode()
         super.onCreate(s)
         pal = Palette(this)
@@ -385,6 +386,13 @@ class MainActivity : AppCompatActivity() {
                 WebViewCompat.setProfile(w, profName)
                 tab.profile = profName; tab.cookies = prof.cookieManager; tab.storage = prof.webStorage
                 tab.seed = parent?.seed ?: (1..Int.MAX_VALUE).random()
+            } catch (e: Exception) { w.destroy(); throw IllegalStateException(e) }
+        } else store.webProfile?.let { name ->
+            // User profile: its own persistent WebView profile (cookies/storage/cache). Normal tab otherwise (history etc.).
+            try {
+                val prof = ProfileStore.getInstance().getOrCreateProfile(name)
+                WebViewCompat.setProfile(w, name)
+                tab.cookies = prof.cookieManager; tab.storage = prof.webStorage
             } catch (e: Exception) { w.destroy(); throw IllegalStateException(e) }
         }
         w.settings.apply {
@@ -741,7 +749,11 @@ class MainActivity : AppCompatActivity() {
         try {
             val ps = ProfileStore.getInstance()
             val live = tabs.mapNotNull { it.profile }.toSet()
-            for (n in ps.getAllProfileNames()) if (n.startsWith(TMP_PREFIX) && n !in live) try { ps.deleteProfile(n) } catch (e: Throwable) { }
+            val keep = Store.profiles(this).map { Store.webProfileName(it.id) }.toSet() // deleted user profiles leave their WebView data behind
+            for (n in ps.getAllProfileNames()) {
+                val stale = (n.startsWith(TMP_PREFIX) && n !in live) || (n.startsWith(Store.WEB_PREFIX) && n !in keep)
+                if (stale) try { ps.deleteProfile(n) } catch (e: Throwable) { }
+            }
         } catch (e: Throwable) { }
     }
 
@@ -1087,6 +1099,8 @@ class MainActivity : AppCompatActivity() {
             crashLogs = { showCrashLogs() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
+            profiles = { showProfiles() },
+            profileName = profileName(store.profileId),
             vpnActive = { Engine.vpnActive() },
         )).show()
     }
@@ -1102,8 +1116,11 @@ class MainActivity : AppCompatActivity() {
             .setMessage(getString(R.string.clear_data_msg))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 tabs.forEach { it.web.clearCache(true); it.web.clearHistory() }
-                CookieManager.getInstance().removeAllCookies(null)
-                WebStorage.getInstance().deleteAllData()
+                val prof = store.webProfile?.let { n -> try { ProfileStore.getInstance().getOrCreateProfile(n) } catch (e: Exception) { null } }
+                if (store.isMain || prof != null) {
+                    (prof?.cookieManager ?: CookieManager.getInstance()).removeAllCookies(null)
+                    (prof?.webStorage ?: WebStorage.getInstance()).deleteAllData()
+                }
                 store.clearHistory(); toast(getString(R.string.cleared)); after?.invoke()
             }.setNegativeButton(getString(R.string.cancel), null).show()
     }
@@ -1152,8 +1169,89 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    // ============================== User profiles ==============================
+    private fun profileName(id: String) =
+        if (id == Store.MAIN) getString(R.string.profile_main) else Store.profiles(this).firstOrNull { it.id == id }?.name ?: getString(R.string.profile_main)
+
+    private fun askName(title: Int, initial: String, ok: (String) -> Unit) {
+        val input = EditText(this).apply { setText(initial); setSingleLine(); setSelection(text.length) }
+        val holder = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        MaterialAlertDialogBuilder(this).setTitle(getString(title)).setView(holder)
+            .setPositiveButton(getString(R.string.save)) { _, _ -> ok(input.text.toString().trim()) }
+            .setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
+    /** List of profiles (the current one is marked); tap one for switch / rename / delete. */
+    private fun showProfiles() {
+        val list = listOf(UserProfile(Store.MAIN, getString(R.string.profile_main))) + Store.profiles(this)
+        val names = list.map { (if (it.id == store.profileId) "● " else "○ ") + it.name }.toTypedArray<CharSequence>()
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.profiles_title))
+            .setItems(names) { _, i -> profileActions(list[i]) }
+            .setPositiveButton(getString(R.string.profile_new)) { _, _ -> newProfile() }
+            .setNegativeButton(getString(R.string.close), null).show()
+    }
+
+    private fun newProfile() {
+        if (!isolatedSupported()) { toast(getString(R.string.isolated_unsupported)); return }
+        askName(R.string.profile_new, "") { n ->
+            if (Store.addProfile(this, n) == null) toast(getString(R.string.profile_name_invalid)) else { toast(getString(R.string.profile_created)); showProfiles() }
+        }
+    }
+
+    private fun profileActions(p: UserProfile) {
+        val acts = mutableListOf<Pair<String, () -> Unit>>()
+        if (p.id != store.profileId) acts += getString(R.string.profile_switch) to { switchProfile(p) }
+        if (p.id != Store.MAIN) {
+            acts += getString(R.string.profile_rename) to {
+                askName(R.string.profile_rename, p.name) { n -> if (!Store.renameProfile(this, p.id, n)) toast(getString(R.string.profile_name_invalid)) else showProfiles() }
+            }
+            acts += getString(R.string.delete) to { deleteProfile(p) }
+        }
+        MaterialAlertDialogBuilder(this).setTitle(p.name)
+            .setItems(acts.map<Pair<String, () -> Unit>, CharSequence> { it.first }.toTypedArray()) { _, i -> acts[i].second() }
+            .show()
+    }
+
+    /** Switching restarts the Activity: tabs, proxy/engine and settings all come back up for the new profile. */
+    private fun switchProfile(p: UserProfile) {
+        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_switch_msg, p.name))
+            .setPositiveButton(getString(R.string.profile_switch)) { _, _ ->
+                if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
+                Store.setActive(this, p.id)
+                setIntent(Intent(this, MainActivity::class.java))
+                recreate()
+            }.setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
+    private fun deleteProfile(p: UserProfile) {
+        if (p.id == store.profileId) { toast(getString(R.string.profile_delete_active)); return }
+        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_delete_msg, p.name))
+            .setPositiveButton(getString(R.string.delete)) { _, _ ->
+                Store.removeProfile(this, p.id)
+                // Cookies/cache live in a WebView profile; if WebView still holds it, the sweep at next start removes it
+                try { ProfileStore.getInstance().deleteProfile(Store.webProfileName(p.id)) } catch (e: Throwable) { }
+                showProfiles()
+            }.setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
     private fun showSettings() {
+        var dlg: androidx.appcompat.app.AlertDialog? = null
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
+        if (!store.isMain) {
+            box.addView(TextView(this).apply {
+                text = getString(R.string.profile_settings_note, profileName(store.profileId), store.overrideCount())
+                textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(4), 0, dp(4))
+            })
+            box.addView(MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+                text = getString(R.string.profile_follow_main)
+                setOnClickListener {
+                    store.resetToMain(); dlg?.dismiss()
+                    applyNightMode(); recolor()
+                    tabs.forEach { t -> applyWeb(t.web); installRtc(t); installCth(t) }
+                    startEngine(); toast(getString(R.string.profile_follow_done))
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
         fun label(t: String) = TextView(this).apply {
             text = t; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.primary); setPadding(0, dp(16), 0, dp(6))
         }.also { box.addView(it) }
@@ -1228,25 +1326,32 @@ class MainActivity : AppCompatActivity() {
             m.show()
         }
 
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.settings)).setView(ScrollView(this).apply { addView(box) })
+        dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(if (store.isMain) getString(R.string.settings) else getString(R.string.settings) + " · " + profileName(store.profileId))
+            .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(getString(R.string.save)) { _, _ ->
                 val port = pxPort.text.toString().trim().toIntOrNull() ?: 0
                 val changed = worker.text.toString().trim() != store.workerHost || ip.text.toString().trim() != store.forcedIp ||
                     selMode != store.mode || secret.text.toString().trim() != store.workerSecret ||
                     pxHost.text.toString().trim() != store.proxyHost || port != store.proxyPort ||
                     pxUser.text.toString() != store.proxyUser || pxPass.text.toString() != store.proxyPass
-                store.proxyHost = pxHost.text.toString().trim(); store.proxyPort = port
-                store.proxyUser = pxUser.text.toString(); store.proxyPass = pxPass.text.toString()
-                store.workerHost = worker.text.toString().trim()
-                store.forcedIp = ip.text.toString().trim()
-                store.mode = selMode
-                store.workerSecret = secret.text.toString().trim()
-                store.home = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
-                store.searchEngine = engineSp.index()
-                store.textZoom = zoom.value.toInt()
+                // Only settings that actually changed are written: in a user profile an untouched setting keeps following the main profile
+                if (changed) {
+                    store.proxyHost = pxHost.text.toString().trim(); store.proxyPort = port
+                    store.proxyUser = pxUser.text.toString(); store.proxyPass = pxPass.text.toString()
+                    store.workerHost = worker.text.toString().trim()
+                    store.forcedIp = ip.text.toString().trim()
+                    store.mode = selMode
+                    store.workerSecret = secret.text.toString().trim()
+                    store.pinConnection() // the profile's connection becomes self-contained
+                }
+                val newHome = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
+                if (newHome != store.home) store.home = newHome
+                if (engineSp.index() != store.searchEngine) store.searchEngine = engineSp.index()
+                if (zoom.value.toInt() != store.textZoom) store.textZoom = zoom.value.toInt()
                 val dark = darkSp.index()
                 val darkChanged = dark != store.darkMode
-                store.darkMode = dark
+                if (darkChanged) store.darkMode = dark
                 if (darkChanged) applyNightMode()
                 recolor()
                 if (changed) startEngine()  // also ends VPN Mode: the SOCKS5 inbound belongs to the engine

@@ -126,6 +126,10 @@ Giới hạn: chỉ TCP (UDP/QUIC bị từ chối, app tự chuyển sang TCP).
 
 Engine được build từ `cthulhu/` ra `app/src/main/assets/cthulhu.js` (CI tự làm). Build local: `cd cthulhu && npm install && npm run build:android`.
 
+## Hồ sơ người dùng
+
+Menu → *Hồ sơ* cho phép tạo nhiều hồ sơ. Mỗi hồ sơ có cookie, bộ nhớ, cache, dấu trang, lịch sử, tải xuống và seed vân tay riêng. Cài đặt được kế thừa từ hồ sơ chính: khi bạn chưa đổi một mục trong hồ sơ thì nó vẫn theo hồ sơ chính, và đổi ở đó chỉ ảnh hưởng hồ sơ đó. Đổi phần kết nối (chế độ, Worker, proxy) sẽ ghim cả nhóm kết nối vào hồ sơ. *Cài đặt → Theo cài đặt của hồ sơ chính* xóa các mục đã đổi riêng. Chuyển hồ sơ sẽ khởi động lại giao diện (đóng các tab đang mở, tắt Chế độ VPN) để engine/proxy chạy với cài đặt kết nối của hồ sơ mới.
+
 ## Tab độc lập (chống dấu vân tay)
 
 Khác với chế độ Ẩn danh của Chrome vốn dễ bị trang web nhận ra, Magic Browser có **Tab độc lập** (menu → *Tab độc lập*): mỗi tab chạy trong một profile WebView tạm hoàn toàn mới, có cookie, bộ nhớ và cache riêng, nên với trang web nó trông như một trình duyệt bình thường khác chứ không phải cửa sổ riêng tư. Mỗi tab độc lập còn có seed vân tay riêng cho bộ giả mạo (canvas, audio, WebGL, font, navigator…), kể cả khi chống dấu vân tay đang tắt ở các tab thường.

@@ -205,4 +205,18 @@
     <string name="crash_export">Xuất</string>
     <string name="crash_clear">Xóa</string>
     <string name="crash_exported">Đã lưu vào Downloads/%1$s</string>
+    <string name="profiles_title">Hồ sơ</string>
+    <string name="profile_main">Chính</string>
+    <string name="profile_current">Hồ sơ: %1$s</string>
+    <string name="profile_new">Hồ sơ mới</string>
+    <string name="profile_switch">Chuyển sang</string>
+    <string name="profile_rename">Đổi tên</string>
+    <string name="profile_created">Đã tạo hồ sơ. Chọn nó trong danh sách để chuyển sang.</string>
+    <string name="profile_name_invalid">Nhập tên không để trống, không quá dài và chưa bị trùng</string>
+    <string name="profile_switch_msg">Chuyển sang \"%1$s\"? Các tab đang mở sẽ bị đóng (và Chế độ VPN sẽ tắt nếu đang bật).</string>
+    <string name="profile_delete_msg">Xóa \"%1$s\" cùng cài đặt, dấu trang, lịch sử và cookie của nó?</string>
+    <string name="profile_delete_active">Hãy chuyển sang hồ sơ khác trước khi xóa hồ sơ này</string>
+    <string name="profile_settings_note">Hồ sơ \"%1$s\": cài đặt bạn không đổi sẽ theo hồ sơ chính (%2$d mục đã đổi riêng).</string>
+    <string name="profile_follow_main">Theo cài đặt của hồ sơ chính</string>
+    <string name="profile_follow_done">Cài đặt đã theo hồ sơ chính</string>
 </resources>

@@ -205,4 +205,18 @@
     <string name="crash_export">Export</string>
     <string name="crash_clear">Clear</string>
     <string name="crash_exported">Saved to Downloads/%1$s</string>
+    <string name="profiles_title">Profiles</string>
+    <string name="profile_main">Main</string>
+    <string name="profile_current">Profile: %1$s</string>
+    <string name="profile_new">New profile</string>
+    <string name="profile_switch">Switch</string>
+    <string name="profile_rename">Rename</string>
+    <string name="profile_created">Profile created. Pick it in the list to switch.</string>
+    <string name="profile_name_invalid">Enter a name that is not empty, not too long and not already used</string>
+    <string name="profile_switch_msg">Switch to \"%1$s\"? Open tabs will be closed (and VPN Mode stopped if it is on).</string>
+    <string name="profile_delete_msg">Delete \"%1$s\" with its settings, bookmarks, history and cookies?</string>
+    <string name="profile_delete_active">Switch to another profile before deleting this one</string>
+    <string name="profile_settings_note">Profile \"%1$s\": settings you do not change follow the main profile (%2$d changed here).</string>
+    <string name="profile_follow_main">Follow main profile settings</string>
+    <string name="profile_follow_done">Settings now follow the main profile</string>
 </resources>
