@@ -42,4 +42,6 @@ dependencies {
     implementation("com.google.android.material:material:1.13.0")   // Material 3 + Dynamic Color (Monet)
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("io.github.dokar3:quickjs-kt:1.0.5")   // QuickJS: runs the uBlock Origin filter engine (ubo/). Keep <= 1.0.5: newer ones need a Kotlin 2.4 compiler (AGP here ships 2.2)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 }

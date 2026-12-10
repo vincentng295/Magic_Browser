@@ -220,4 +220,13 @@
     <string name="profile_follow_main">Follow main profile settings</string>
     <string name="profile_follow_done">Settings now follow the main profile</string>
     <string name="profile_conn_inherit">Use the main profile connection (proxy/Worker)</string>
+    <string name="menu_adblock">Ad blocker (uBlock Origin)</string>
+    <string name="menu_adblock_update">Update filter lists</string>
+    <string name="adblock_sub">Blocked %1$d requests · %2$d filters</string>
+    <string name="adblock_loading">Loading filter lists…</string>
+    <string name="adblock_no_lists">No filter lists yet: they download when the connection is ready</string>
+    <string name="adblock_failed">Could not start the filter engine</string>
+    <string name="adblock_updating">Updating filter lists…</string>
+    <string name="adblock_updated">Filter lists ready (%1$d filters)</string>
+    <string name="adblock_update_failed">Could not download the filter lists</string>
 </resources>

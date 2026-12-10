@@ -177,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         applyNightMode()
         super.onCreate(s)
         pal = Palette(this)
+        AdBlock.init(applicationContext) // uBlock Origin filter engine (process-wide; loads its saved lists in the background)
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -438,6 +439,17 @@ class MainActivity : AppCompatActivity() {
             }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) {
                 if (caCert != null && signedByOurCa(e.certificate)) h.proceed() else h.cancel()
+            }
+            /** uBlock Origin network filtering: sub-requests only (never the page itself), judged against the page or frame they come from. */
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                if (r.isForMainFrame || !store.adblock || !AdBlock.ready) return null
+                val u = r.url.toString()
+                if (!u.startsWith("http://") && !u.startsWith("https://")) return null
+                val origin = r.requestHeaders["Referer"]?.takeIf { it.isNotBlank() } ?: tab.url
+                if (origin.isBlank()) return null
+                return if (AdBlock.shouldBlock(u, origin, requestType(r)))
+                    WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                else null
             }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url.toString()
@@ -1099,6 +1111,17 @@ class MainActivity : AppCompatActivity() {
             crashLogs = { showCrashLogs() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
+            adblockToggle = { on ->
+                store.adblock = on; cur?.web?.reload()
+                if (on && AdBlock.updateDue()) updateAdblock(false)
+            },
+            adblockUpdate = { updateAdblock(true) },
+            adblockSub = when (AdBlock.state) {
+                1 -> getString(R.string.adblock_loading)
+                2, 3 -> getString(R.string.adblock_sub, AdBlock.blocked.get(), AdBlock.filters)
+                4 -> getString(R.string.adblock_failed)
+                else -> getString(R.string.adblock_no_lists)
+            },
             profiles = { showProfiles() },
             profileName = profileName(store.profileId),
             vpnActive = { Engine.vpnActive() },
@@ -1167,6 +1190,53 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
+    }
+
+    // ============================== uBlock Origin (AdBlock) ==============================
+    /**
+     * WebView doesn't tell shouldInterceptRequest what kind of resource it is loading, so guess it the way uBO names
+     * the types: Sec-Fetch-Dest when present, else Accept header and file extension. Unknown ones are "other".
+     */
+    private val reImg = Regex("\\.(png|jpe?g|gif|webp|avif|svg|ico|bmp)$")
+    private val reFont = Regex("\\.(woff2?|ttf|otf|eot)$")
+    private val reMedia = Regex("\\.(mp4|webm|m4v|mp3|ogg|m3u8|m4s|aac)$")
+    private fun requestType(r: WebResourceRequest): String {
+        val h = r.requestHeaders
+        when (h["Sec-Fetch-Dest"]?.lowercase()) {
+            "script", "worker", "sharedworker", "serviceworker" -> return "script"
+            "style" -> return "stylesheet"
+            "image" -> return "image"
+            "font" -> return "font"
+            "iframe", "frame" -> return "sub_frame"
+            "audio", "video", "track" -> return "media"
+            "object", "embed" -> return "object"
+        }
+        val accept = h["Accept"] ?: ""
+        val path = r.url.path?.lowercase() ?: ""
+        return when {
+            accept.contains("text/html") -> "sub_frame"
+            accept.startsWith("text/css") || path.endsWith(".css") -> "stylesheet"
+            path.endsWith(".js") || path.endsWith(".mjs") -> "script"
+            reImg.containsMatchIn(path) || accept.startsWith("image/") -> "image"
+            reFont.containsMatchIn(path) -> "font"
+            reMedia.containsMatchIn(path) -> "media"
+            else -> "other"
+        }
+    }
+
+    /** Opens a connection for downloading filter lists through the same proxy/engine the pages use. */
+    private fun adblockConn(u: String): HttpURLConnection {
+        val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
+        if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
+        conn.connectTimeout = 15000; conn.readTimeout = 30000
+        return conn
+    }
+
+    private fun updateAdblock(manual: Boolean) {
+        if (manual) toast(getString(R.string.adblock_updating))
+        AdBlock.update({ u -> adblockConn(u) }) { ok ->
+            if (manual) runOnUiThread { toast(if (ok) getString(R.string.adblock_updated, AdBlock.filters) else getString(R.string.adblock_update_failed)) }
+        }
     }
 
     // ============================== User profiles ==============================
@@ -1517,6 +1587,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Called once the proxy override is in place (fail-closed): only now may a tab touch the network. */
     private fun onProxyReady() {
+        if (store.adblock && AdBlock.updateDue()) updateAdblock(false)
         val u = intent?.dataString
         when {
             tabs.isEmpty() -> newTab(u)

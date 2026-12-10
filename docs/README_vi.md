@@ -126,6 +126,10 @@ Giới hạn: chỉ TCP (UDP/QUIC bị từ chối, app tự chuyển sang TCP).
 
 Engine được build từ `cthulhu/` ra `app/src/main/assets/cthulhu.js` (CI tự làm). Build local: `cd cthulhu && npm install && npm run build:android`.
 
+## Chặn quảng cáo (uBlock Origin)
+
+Magic Browser chạy chính bộ lọc mạng của uBlock Origin (GPLv3, thư mục `ubo/`) trong QuickJS và kiểm tra mọi yêu cầu phụ trước khi gửi, dùng danh sách mặc định của uBO (uBlock filters, EasyList, EasyPrivacy, danh sách Peter Lowe). Danh sách tải qua chính kết nối của trình duyệt, tự làm mới mỗi 3 ngày hoặc từ menu. Mỗi hồ sơ có công tắc bật/tắt riêng. Chưa có: lọc giao diện (cosmetic), scriptlet và giao diện của uBO. Dựng lại bộ engine bằng `ubo/build.sh`.
+
 ## Hồ sơ người dùng
 
 Menu → *Hồ sơ* cho phép tạo nhiều hồ sơ. Mỗi hồ sơ có cookie, bộ nhớ, cache, dấu trang, lịch sử, tải xuống và seed vân tay riêng. Cài đặt được kế thừa từ hồ sơ chính: khi bạn chưa đổi một mục trong hồ sơ thì nó vẫn theo hồ sơ chính, và đổi ở đó chỉ ảnh hưởng hồ sơ đó. Phần kết nối (chế độ, Worker, proxy) là một nhóm: hồ sơ hoặc dùng kết nối của hồ sơ chính (mặc định) hoặc dùng kết nối riêng, chọn bằng công tắc trong Cài đặt. *Cài đặt → Theo cài đặt của hồ sơ chính* xóa các mục đã đổi riêng. Chuyển hồ sơ sẽ khởi động lại giao diện (đóng các tab đang mở, tắt Chế độ VPN) để engine/proxy chạy với cài đặt kết nối của hồ sơ mới.

@@ -117,6 +117,11 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         set(v) = sp.edit().putString("cthoff", v.joinToString(",")).apply()
     fun newCthulhuSeed() { sp.edit().putInt("cthseed", (1..Int.MAX_VALUE).random()).apply() }
 
+    /** uBlock Origin network filtering (see AdBlock). On by default; lists are shared, each profile has its own switch. */
+    var adblock: Boolean
+        get() = rd("adblock").getBoolean("adblock", true)
+        set(v) = sp.edit().putBoolean("adblock", v).apply()
+
     /** Third-party cookies in WebView (off by default, like Chrome's "blocked"). */
     var thirdPartyCookies: Boolean
         get() = rd("cookies3p").getBoolean("cookies3p", false)
@@ -162,7 +167,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         private const val PROFILE_SP = "vnpt_p_"
         /** Settings a profile can override. Everything else (bookmarks, history, downloads, fingerprint seed) is always per profile. */
         val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "home", "desktop",
-            "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom")
+            "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom", "adblock")
         val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret")
         fun webProfileName(id: String) = WEB_PREFIX + id
 

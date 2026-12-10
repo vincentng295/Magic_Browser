@@ -20,6 +20,7 @@ class MenuActions(
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
     val profiles: () -> Unit, val profileName: String,
+    val adblockToggle: (Boolean) -> Unit, val adblockUpdate: () -> Unit, val adblockSub: String,
     val vpnActive: () -> Boolean,
 )
 
@@ -56,6 +57,8 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
             { on -> a.setDesktop(on) }))
         root.addView(switchRow(R.drawable.ic_shield, ctx.getString(R.string.menu_webrtc), null, store.webrtcGuard,
             { on -> a.setWebRtc(on) }))
+        root.addView(switchRow(R.drawable.ic_block, ctx.getString(R.string.menu_adblock), a.adblockSub, store.adblock,
+            { on -> a.adblockToggle(on) }))
         root.addView(switchRow(R.drawable.ic_vpn_key, ctx.getString(R.string.menu_vpn), null, a.vpnActive(),
             { _ -> dialog.dismiss(); a.toggleVpn() }))
         root.addView(switchRow(R.drawable.ic_visibility_off, ctx.getString(R.string.menu_cthulhu_short),
@@ -69,6 +72,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         tools.addView(row(R.drawable.ic_delete, R.string.menu_clear_data, a.clearData))
         tools.addView(row(R.drawable.ic_file, R.string.menu_traffic_log, a.trafficLog))
         tools.addView(row(R.drawable.ic_file, R.string.menu_crash_logs, a.crashLogs))
+        tools.addView(row(R.drawable.ic_refresh, R.string.menu_adblock_update, a.adblockUpdate))
         tools.addView(row(R.drawable.ic_refresh, R.string.menu_conn_test, a.connTest))
         tools.addView(row(R.drawable.ic_info, R.string.menu_engine_info, a.engineInfo))
         val chevron = icon(R.drawable.ic_arrow_down, pal.onSurfaceVariant)
