@@ -2,6 +2,7 @@ package com.huskydg.vnptbrowser
 
 import android.content.Context
 import com.dokar.quickjs.QuickJs
+import com.dokar.quickjs.binding.function
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -86,7 +87,7 @@ object AdBlock {
                 e.evaluate<Any?>(app.assets.open("ubo/ubo.js").bufferedReader().use { it.readText() })
                 e.evaluate<Any?>("UBO.initPSL(__readAsset('ubo/psl.dat'))")
                 e.evaluate<Any?>("UBO.initResources(__readAsset('ubo/scriptlets.json'))")
-                e.evaluate<Any?>("globalThis.__c = {}")
+                e.evaluate<Any?>("globalThis.__c = {}; 0") // never return JS objects to Kotlin
                 qjs = e
             }
             val verFile = File(dir, "version")
