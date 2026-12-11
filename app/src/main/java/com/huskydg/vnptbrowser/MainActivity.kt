@@ -287,19 +287,64 @@ open class MainActivity : AppCompatActivity() {
         if (tabs.isEmpty()) newTab(null)
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
         startEngine(reuse = Engine.vpnActive())
+        takeLink(intent)
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
         if (!store.welcomed && !SecondWindow.active) showWelcome()
     }
 
-    /** First launch only: recommend self-hosting the Worker instead of the shared test one. */
+    /** First launch only: introduces the browser and recommends self-hosting the Worker. */
     private fun showWelcome() {
         store.welcomed = true
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.welcome_title))
-            .setMessage(getString(R.string.welcome_msg, Store.REPO_URL))
-            .setCancelable(false)
-            .setPositiveButton(getString(R.string.welcome_open_guide)) { _, _ -> newTab(Store.REPO_URL) }
-            .setNegativeButton(getString(R.string.welcome_later), null)
-            .show()
+        showPage {
+            IntroPage(Ui(this, pal), { setDefaultBrowser() },
+                guide = { closePage(); linkUrl = Store.REPO_URL; openLink() }, done = { closePage() })
+        }
+    }
+
+    private val roleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) toast(getString(R.string.default_browser_done))
+    }
+
+    /** Android 12+ only hands web links from other apps to the default browser. */
+    private fun setDefaultBrowser() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val rm = getSystemService(android.app.role.RoleManager::class.java)
+                val role = android.app.role.RoleManager.ROLE_BROWSER
+                if (rm.isRoleHeld(role)) { toast(getString(R.string.default_browser_done)); return }
+                // the system silently refuses the request after the user declined it twice: settings still work then
+                if (rm.isRoleAvailable(role) && !getPreferences(MODE_PRIVATE).getBoolean("asked_role", false)) {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("asked_role", true).apply()
+                    roleLauncher.launch(rm.createRequestRoleIntent(role)); return
+                }
+            }
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        } catch (e: Exception) { toast(getString(R.string.default_browser_manual)) }
+    }
+
+    // ---- links from other apps ----
+    private var linkUrl: String? = null // waits until the connection is up and the profile is open
+
+    /** Takes the web link out of [i] (a tapped link, or shared text), so it isn't opened again later. */
+    private fun takeLink(i: Intent?) {
+        if (i == null || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val text = when (i.action) {
+            Intent.ACTION_VIEW -> i.dataString
+            Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        // http(s) only: this Activity is exported, other apps must not get javascript: or file: URLs loaded
+        linkUrl = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(text.trim())?.value ?: return
+        setIntent(Intent(this, javaClass))
+    }
+
+    private fun openLink() {
+        val u = linkUrl ?: return
+        if (!ready || locked() || pickerOpen) return
+        linkUrl = null
+        if (page !is IntroPage) closePage()
+        exitFullscreen()
+        newTab(u)
     }
 
     private fun ripple(): Drawable? {
@@ -1131,6 +1176,7 @@ open class MainActivity : AppCompatActivity() {
             crashLogs = { showCrashLogs() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
+            defaultBrowser = { setDefaultBrowser() },
             adblockToggle = { on ->
                 store.adblock = on; cur?.web?.reload()
                 if (on && AdBlock.updateDue()) updateAdblock(false)
@@ -1277,11 +1323,10 @@ open class MainActivity : AppCompatActivity() {
         if (id == Store.MAIN) getString(R.string.profile_main) else Store.profiles(this).firstOrNull { it.id == id }?.name ?: getString(R.string.profile_main)
 
     private var pickerOpen = false
-    private var pendingUrl: String? = null // a link received while the profile was locked
     private val pickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         pickerOpen = false
         val id = r.data?.getStringExtra(ProfilePickerActivity.EXTRA_ID)
-        if (r.resultCode == RESULT_OK && id != null) profileChosen(id)
+        if (r.resultCode == RESULT_OK && id != null) profileChosen(id) else openLink()
     }
 
     private fun locked() = !ProfileLock.isOpen(this, store.profileId)
@@ -1304,7 +1349,10 @@ open class MainActivity : AppCompatActivity() {
         if (id != store.profileId) {
             if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
             Store.setActive(this, id)
-            if (pendingUrl == null) setIntent(Intent(this, MainActivity::class.java))
+            // a link that is still waiting goes along to the new profile
+            val link = linkUrl
+            setIntent(if (link == null) Intent(this, MainActivity::class.java)
+                else Intent(Intent.ACTION_VIEW, Uri.parse(link), this, MainActivity::class.java))
             recreate()
             return
         }
@@ -1340,7 +1388,7 @@ open class MainActivity : AppCompatActivity() {
         rootFrame.visibility = View.VISIBLE
         secureWindow()
         if (ready) restoreSession()
-        pendingUrl?.let { pendingUrl = null; go(it) }
+        openLink()
     }
 
     // ---- session: the tabs of a profile come back when it is opened again ----
@@ -1379,7 +1427,7 @@ open class MainActivity : AppCompatActivity() {
         val atStartup = !SecondWindow.active && !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
         val asked = intent?.getBooleanExtra(EXTRA_SHOW_PROFILES, false) == true
         intent?.removeExtra(EXTRA_SHOW_PROFILES)
-        if (locked() || atStartup || asked) showProfiles()
+        if (locked() || atStartup || asked) showProfiles() else openLink()
     }
 
     override fun onStop() {
@@ -1668,21 +1716,15 @@ open class MainActivity : AppCompatActivity() {
         ProxyController.getInstance().setProxyOverride(b.build(), androidx.core.content.ContextCompat.getMainExecutor(this)) { finish() }
     }
 
-    private var startupUrlHandled = false
-
     /** Called once the proxy override is in place (fail-closed): only now may a tab touch the network. */
     private fun onProxyReady() {
         if (store.adblock && AdBlock.updateDue()) updateAdblock(false)
-        var u = intent?.dataString
-        if (locked() && u != null) { if (!startupUrlHandled) pendingUrl = u; u = null }
-        val firstTime = !sessionRestored
         restoreSession()
         when {
-            tabs.isEmpty() -> newTab(u)
-            u != null && !startupUrlHandled -> if (firstTime && store.session.first.isNotEmpty()) newTab(u) else cur?.web?.loadUrl(u)
+            tabs.isEmpty() -> newTab(null)
             cur?.ntp != true -> cur?.web?.reload()
         }
-        startupUrlHandled = true
+        openLink()
     }
 
     private fun startEngine(reuse: Boolean = false) {
@@ -1814,7 +1856,7 @@ open class MainActivity : AppCompatActivity() {
         if (SecondWindow.active) { SecondWindow.accept(intent); return }
         if (intent.getBooleanExtra(EXTRA_SHOW_PROFILES, false)) { setIntent(intent); return }
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
-        intent.dataString?.let { if (locked()) { setIntent(intent); pendingUrl = it } else go(it) }
+        takeLink(intent) // opened by onResume, after the profile lock has been checked
     }
 
     private fun handleBack(cb: OnBackPressedCallback) {

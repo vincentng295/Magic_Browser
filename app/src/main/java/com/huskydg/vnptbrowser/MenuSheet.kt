@@ -19,6 +19,7 @@ class MenuActions(
     val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
+    val defaultBrowser: () -> Unit,
     val profiles: () -> Unit, val profileName: String,
     val adblockToggle: (Boolean) -> Unit, val adblockUpdate: () -> Unit, val adblockSub: String,
     val adblockDashboard: () -> Unit,
@@ -76,6 +77,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         tools.addView(row(R.drawable.ic_refresh, R.string.menu_adblock_update, a.adblockUpdate))
         tools.addView(row(R.drawable.ic_refresh, R.string.menu_conn_test, a.connTest))
         tools.addView(row(R.drawable.ic_info, R.string.menu_engine_info, a.engineInfo))
+        tools.addView(row(R.drawable.ic_check, R.string.menu_default_browser, a.defaultBrowser))
         val chevron = icon(R.drawable.ic_arrow_down, pal.onSurfaceVariant)
         val more = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = ui.dp(52)

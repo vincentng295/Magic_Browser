@@ -270,4 +270,15 @@
     <string name="ubo_route_direct">Chế độ Direct: không dùng proxy</string>
     <string name="ubo_route_proxy">Tải qua proxy %1$s %2$s</string>
     <string name="ubo_route_engine">Tải qua engine Magic (Worker %1$s)</string>
+    <string name="intro_privacy">Kết nối riêng tư</string>
+    <string name="intro_privacy_sub">Lưu lượng có thể đi qua Cloudflare Worker hoặc proxy của bạn</string>
+    <string name="intro_adblock">Chặn quảng cáo</string>
+    <string name="intro_adblock_sub">Bộ lọc dùng lõi uBlock Origin</string>
+    <string name="intro_profiles">Hồ sơ người dùng</string>
+    <string name="intro_profiles_sub">Cookie và cài đặt riêng, có thể đặt mật khẩu</string>
+    <string name="intro_start">Bắt đầu</string>
+    <string name="intro_default">Đặt làm trình duyệt mặc định</string>
+    <string name="menu_default_browser">Đặt làm trình duyệt mặc định</string>
+    <string name="default_browser_done">Magic Browser đang là trình duyệt mặc định</string>
+    <string name="default_browser_manual">Mở Cài đặt Android → Ứng dụng → Ứng dụng mặc định → Trình duyệt</string>
 </resources>

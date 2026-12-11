@@ -37,6 +37,12 @@
                 <data android:scheme="https" />
                 <data android:scheme="http" />
             </intent-filter>
+            <!-- "Share" a link to the browser -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <activity android:name=".Window2Activity" android:exported="false" android:process=":w2"
             android:taskAffinity="com.huskydg.vnptbrowser.w2" android:launchMode="singleTask"
