@@ -296,4 +296,6 @@
     <string name="install_add">Thêm</string>
     <string name="install_not_web">Chỉ có thể thêm trang web vào màn hình chính</string>
     <string name="install_unsupported">Trình khởi chạy không hỗ trợ tạo lối tắt</string>
+    <string name="install_as_app">Mở như ứng dụng riêng</string>
+    <string name="install_as_app_sub">Toàn màn hình, cửa sổ riêng, không có thanh địa chỉ</string>
 </resources>

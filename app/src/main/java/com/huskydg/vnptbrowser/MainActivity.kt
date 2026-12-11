@@ -117,8 +117,16 @@ open class MainActivity : AppCompatActivity() {
     companion object {
         const val ACTION_STOP_VPN = "com.huskydg.vnptbrowser.action.STOP_VPN"
         private const val EXTRA_SHOW_PROFILES = "show_profiles"
-        @Volatile var alive = false // VpnModeService stops the engine itself when VPN Mode ends after the Activity is gone
+        /** Browser + web app windows living in this process; they share the engine, cookies and filters. */
+        val instances = java.util.Collections.synchronizedSet(mutableSetOf<MainActivity>())
+        /** Any window up? VpnModeService stops the engine itself when VPN Mode ends after the last one is gone. */
+        val alive get() = instances.isNotEmpty()
     }
+
+    /** True in [WebAppActivity]: one site, full screen, no address/tab bars, no saved session (see WebShortcut). */
+    protected open val webApp = false
+    private var live = false
+    private var appColor = 0
 
     private lateinit var store: Store
     private lateinit var pal: Palette
@@ -184,7 +192,7 @@ open class MainActivity : AppCompatActivity() {
         pal = Palette(this)
         AdBlock.clearLog() // the log never carries over to another user profile
         AdBlock.init(applicationContext) // uBlock Origin filter engine (process-wide; loads its saved lists in the background)
-        AdBlock.onContentScript = { runOnUiThread { if (alive) tabs.forEach { installUbo(it) } } } // lists (re)loaded: new cosmetic/scriptlet script
+        AdBlock.onContentScript = { instances.toList().forEach { a -> a.runOnUiThread { if (a.live) a.tabs.forEach { a.installUbo(it) } } } } // lists (re)loaded: new cosmetic/scriptlet script
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -281,16 +289,17 @@ open class MainActivity : AppCompatActivity() {
         })
 
         recolor()
-        alive = true
+        live = true; instances.add(this)
+        if (webApp) { topBar.visibility = View.GONE; bottomBar.visibility = View.GONE; barsHidden = true; appTaskDescription(null) }
         showLastCrash()
         // Keep a live WebView (offline New Tab page) from the very start: before, there was none until the engine
         // was ready, and the WebView browser process idled with no WebView -> native SIGTRAP after ~10 s.
         if (tabs.isEmpty()) newTab(null)
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
-        startEngine(reuse = Engine.vpnActive())
+        startEngine(reuse = Engine.vpnActive() || (instances.size > 1 && Engine.proxyPort() != 0L)) // another window already runs it
         takeLink(intent)
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
-        if (!store.welcomed && !SecondWindow.active) showWelcome()
+        if (!store.welcomed && !SecondWindow.active && !webApp) showWelcome()
     }
 
     /** First launch only: introduces the browser and recommends self-hosting the Worker. */
@@ -328,7 +337,7 @@ open class MainActivity : AppCompatActivity() {
 
     /** Takes the web link out of [i] (a tapped link, or shared text), so it isn't opened again later. */
     private fun takeLink(i: Intent?) {
-        if (i == null || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (i == null || (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 && !webApp)) return
         val text = when (i.action) {
             Intent.ACTION_VIEW -> i.dataString
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
@@ -345,6 +354,7 @@ open class MainActivity : AppCompatActivity() {
         linkUrl = null
         if (page !is IntroPage) closePage()
         exitFullscreen()
+        if (webApp && cur != null) { cur?.web?.loadUrl(u); return } // a web app has one window: load into it
         newTab(u)
     }
 
@@ -536,6 +546,7 @@ open class MainActivity : AppCompatActivity() {
                 if (isNewTabUrl(u)) { tab.url = ""; tab.title = getString(R.string.new_tab) }
                 else { tab.url = u; tab.title = v.title ?: u; if (tab.profile == null) store.addHistory(tab.title, u) } // isolated tabs leave no history
                 if (tab === cur) { setUrlText(tab.url); updateStar(); refreshLock() }
+                if (webApp && tab === cur) readThemeColor(v)
             }
         }
         w.webChromeClient = object : WebChromeClient() {
@@ -652,8 +663,9 @@ open class MainActivity : AppCompatActivity() {
     /** Deletes a temporary profile once no tab uses it. WebView may still hold it for a moment, so retry; leftovers are swept at next start. */
     private fun releaseProfile(name: String, attempt: Int = 0) {
         if (tabs.any { it.profile == name }) return
+        if (!live) return
         try { ProfileStore.getInstance().deleteProfile(name) }
-        catch (e: IllegalStateException) { if (alive && attempt < 10) container.postDelayed({ releaseProfile(name, attempt + 1) }, 700L) }
+        catch (e: IllegalStateException) { if (live && attempt < 10) container.postDelayed({ releaseProfile(name, attempt + 1) }, 700L) }
         catch (e: Exception) { /* unsupported / already gone */ }
     }
 
@@ -842,6 +854,7 @@ open class MainActivity : AppCompatActivity() {
         urlPill.background = shape(if (iso) ISO_PILL else pal.surfaceContainerHigh, 24)
         urlBar.setTextColor(if (iso) ISO_TEXT else pal.onSurface); urlBar.setHintTextColor(if (iso) ISO_SUB else pal.onSurfaceVariant)
         bottomBar.setBackgroundColor(if (iso) ISO_BAR else pal.surfaceContainer)
+        if (webApp && appColor != 0) applyAppColor(appColor)
         val tint = ColorStateList.valueOf(if (iso) ISO_SUB else pal.onSurfaceVariant)
         icons.forEach { it.imageTintList = tint }
         container.setBackgroundColor(if (iso) ISO_BG else pal.surface)
@@ -920,7 +933,12 @@ open class MainActivity : AppCompatActivity() {
         if (!WebShortcut.supported(this)) { toast(getString(R.string.install_unsupported)); return }
         val host = Uri.parse(url).host ?: ""
         val input = EditText(this).apply { setText(t.title.ifEmpty { host }); setSelectAllOnFocus(true); isSingleLine = true }
-        val box = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        val asApp = CheckBox(this).apply { text = getString(R.string.install_as_app); isChecked = true }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input); addView(asApp)
+            addView(TextView(this@MainActivity).apply { text = getString(R.string.install_as_app_sub); textSize = 12f; setTextColor(pal.onSurfaceVariant) })
+        }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(R.string.menu_install).setView(box)
             .setNegativeButton(android.R.string.cancel, null)
@@ -932,10 +950,35 @@ open class MainActivity : AppCompatActivity() {
                     Executors.newSingleThreadExecutor().execute {
                         val big = if (iconUrl.startsWith("http")) try { loadArtwork(iconUrl) } catch (_: Throwable) { null } else null
                         val bmp = WebShortcut.icon(big ?: small ?: t.web.favicon, name, host)
-                        runOnUiThread { if (!WebShortcut.pin(this, url, name, bmp)) toast(getString(R.string.install_unsupported)) }
+                        runOnUiThread { if (!WebShortcut.pin(this, url, name, bmp, asApp.isChecked)) toast(getString(R.string.install_unsupported)) }
                     }
                 }
             }.show()
+    }
+
+    /** Web app: status/navigation bars take the site's <meta name="theme-color">, like an installed PWA. */
+    private fun readThemeColor(v: WebView) {
+        v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:''})()") { r ->
+            val c = try { Color.parseColor(r?.trim('"')?.trim() ?: "") } catch (_: Exception) { 0 }
+            if (c != 0 && c != appColor) { appColor = c; applyAppColor(c) }
+            appTaskDescription(v.title)
+        }
+    }
+
+    private fun applyAppColor(c: Int) {
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.5
+        window.statusBarColor = c; window.navigationBarColor = c
+        rootFrame.setBackgroundColor(c); mainCol.setBackgroundColor(c)
+        WindowInsetsControllerCompat(window, window.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+    }
+
+    /** Name and icon of the web app in Recents (its own task, apart from the browser). */
+    private fun appTaskDescription(title: String?) {
+        val name = intent?.getStringExtra(WebShortcut.EXTRA_NAME) ?: title ?: return
+        val host = intent?.data?.host ?: ""
+        val icon = WebShortcut.icon(Fav.get(this, host), name, host)
+        @Suppress("DEPRECATION")
+        setTaskDescription(android.app.ActivityManager.TaskDescription(name, icon, if (appColor != 0) appColor else pal.surface))
     }
 
     private var notifAsked = false
@@ -988,6 +1031,7 @@ open class MainActivity : AppCompatActivity() {
 
     private fun showBars() {
         scrollAccum = 0
+        if (webApp) return
         if (barsHidden) {
             barsLockUntil = SystemClock.uptimeMillis() + 600
             topBar.visibility = View.VISIBLE; bottomBar.visibility = View.VISIBLE; barsHidden = false
@@ -1464,7 +1508,7 @@ open class MainActivity : AppCompatActivity() {
     private var sessionRestored = false
 
     private fun restoreSession() {
-        if (sessionRestored || locked()) return
+        if (sessionRestored || locked() || webApp) return // a web app never touches the browser's tabs
         val (urls, at) = store.session
         if (urls.isNotEmpty()) {
             val blank = tabs.singleOrNull()?.takeIf { it.ntp }
@@ -1495,7 +1539,7 @@ open class MainActivity : AppCompatActivity() {
         ProfileLock.back()
         secureWindow()
         rootFrame.visibility = if (locked()) View.INVISIBLE else View.VISIBLE
-        val atStartup = !SecondWindow.active && !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
+        val atStartup = !SecondWindow.active && !webApp && !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
         val asked = intent?.getBooleanExtra(EXTRA_SHOW_PROFILES, false) == true
         intent?.removeExtra(EXTRA_SHOW_PROFILES)
         if (locked() || atStartup || asked) showProfiles() else openLink()
@@ -1927,6 +1971,7 @@ open class MainActivity : AppCompatActivity() {
         if (SecondWindow.active) { SecondWindow.accept(intent); return }
         if (intent.getBooleanExtra(EXTRA_SHOW_PROFILES, false)) { setIntent(intent); return }
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
+        if (webApp) return // the shortcut was tapped again: just come back to where the app was
         takeLink(intent) // opened by onResume, after the profile lock has been checked
     }
 
@@ -1944,13 +1989,12 @@ open class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        alive = false
-        BgPlay.onCommand = null; BgPlay.loadArt = null; BgPlay.stop(this)
-        AdBlock.onContentScript = null
+        live = false; instances.remove(this)
+        if (!alive) { BgPlay.onCommand = null; BgPlay.loadArt = null; BgPlay.stop(this); AdBlock.onContentScript = null }
         tabs.forEach { it.web.destroy() }
         tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start
         tabs.clear()
-        if (!Engine.vpnActive()) Engine.stop() // VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
+        if (!Engine.vpnActive() && !alive) Engine.stop() // other windows still use it; VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
         super.onDestroy()
     }
 }

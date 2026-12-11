@@ -49,6 +49,11 @@
         <activity android:name=".Window2Activity" android:exported="false" android:process=":w2"
             android:taskAffinity="com.huskydg.vnptbrowser.w2" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout" />
+        <!-- Web apps ("Install / Add to Home screen"): one task per site, full screen. Exported for launchers that
+             still use the INSTALL_SHORTCUT broadcast (Android 7); it only ever loads http(s) URLs. -->
+        <activity android:name=".WebAppActivity" android:exported="true" android:documentLaunchMode="intoExisting"
+            android:taskAffinity="" android:excludeFromRecents="false" android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout" />
         <activity android:name=".ProfilePickerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />
         <service android:name=".VpnModeService" android:exported="false" android:foregroundServiceType="specialUse">

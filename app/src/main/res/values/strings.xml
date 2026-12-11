@@ -296,4 +296,6 @@
     <string name="install_add">Add</string>
     <string name="install_not_web">Only web pages can be added to the Home screen</string>
     <string name="install_unsupported">Your launcher can\'t add shortcuts</string>
+    <string name="install_as_app">Open as an app</string>
+    <string name="install_as_app_sub">Full screen in its own window, without the address bar</string>
 </resources>

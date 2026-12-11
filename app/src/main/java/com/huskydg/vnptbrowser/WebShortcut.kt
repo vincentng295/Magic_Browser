@@ -10,6 +10,8 @@ import androidx.core.graphics.drawable.IconCompat
 
 /** "Install / Add to Home screen": a launcher shortcut that opens the page in Magic Browser. */
 object WebShortcut {
+    const val EXTRA_NAME = "webapp_name"
+
     /** Finds the page's best icon (manifest > apple-touch-icon > largest <link rel=icon>), as an absolute URL or "". */
     const val ICON_JS = """(function(){
   var best = '', size = 0;
@@ -49,10 +51,14 @@ object WebShortcut {
     }
 
     /** Asks the launcher to pin it (the launcher shows its own confirm dialog). */
-    fun pin(ctx: Context, url: String, title: String, icon: Bitmap): Boolean {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url), ctx, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val info = ShortcutInfoCompat.Builder(ctx, "web_" + Integer.toHexString(url.hashCode()))
+    /** [app]: open full screen in its own window (WebAppActivity) instead of a browser tab. */
+    fun pin(ctx: Context, url: String, title: String, icon: Bitmap, app: Boolean): Boolean {
+        val intent = if (app)
+            Intent(Intent.ACTION_VIEW, Uri.parse(url), ctx, WebAppActivity::class.java).putExtra(EXTRA_NAME, title)
+                // one task per site (matched by its URL), apart from the browser in Recents
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        else Intent(Intent.ACTION_VIEW, Uri.parse(url), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val info = ShortcutInfoCompat.Builder(ctx, (if (app) "app_" else "web_") + Integer.toHexString(url.hashCode()))
             .setShortLabel(title.take(24).ifEmpty { url })
             .setLongLabel(title.ifEmpty { url })
             .setIcon(IconCompat.createWithBitmap(icon))
@@ -60,4 +66,9 @@ object WebShortcut {
             .build()
         return ShortcutManagerCompat.requestPinShortcut(ctx, info, null)
     }
+}
+
+/** A site opened from a "web app" shortcut: full screen, own task in Recents; shares the browser's engine and cookies. */
+class WebAppActivity : MainActivity() {
+    override val webApp = true
 }
