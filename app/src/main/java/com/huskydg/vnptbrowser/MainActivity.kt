@@ -429,7 +429,8 @@ open class MainActivity : AppCompatActivity() {
      * @param parent for popups: share the opener's profile
      */
     private fun newTab(url: String?, load: Boolean = true, isolated: Boolean = false, parent: Tab? = null): Tab {
-        val tab = Tab(WebView(this))
+        BgPlay.enabled = store.bgPlay
+        val tab = Tab(BgWebView(this))
         val w = tab.web
         val profName = parent?.profile ?: if (isolated) TMP_PREFIX + java.util.UUID.randomUUID().toString().replace("-", "").take(12) else null
         if (profName != null) {
@@ -861,6 +862,7 @@ open class MainActivity : AppCompatActivity() {
         w.settings.userAgentString = if (d) DESKTOP_UA else mobileUa
         w.settings.useWideViewPort = d
         w.settings.loadWithOverviewMode = d
+        w.settings.mediaPlaybackRequiresUserGesture = !store.bgPlay // Play from the notification has no user gesture
         w.settings.textZoom = store.textZoom
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, night())
@@ -1198,7 +1200,7 @@ open class MainActivity : AppCompatActivity() {
                 toast(getString(if (on) R.string.webrtc_on else R.string.webrtc_off))
             },
             setBgPlay = { on ->
-                store.bgPlay = on; tabs.forEach { t -> installBgPlay(t) }; if (!on) BgPlay.stop(this); cur?.web?.reload()
+                store.bgPlay = on; BgPlay.enabled = on; tabs.forEach { t -> applyWeb(t.web); installBgPlay(t) }; if (!on) BgPlay.stop(this); cur?.web?.reload()
                 toast(getString(if (on) R.string.bgplay_on else R.string.bgplay_off))
             },
             toggleVpn = { toggleVpn() },

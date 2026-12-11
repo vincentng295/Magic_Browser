@@ -65,7 +65,9 @@ object BgPlay {
   window.__mbBgPlayCmd = function(c, arg){
     if ((c === 'next' || c === 'prev') && H[c === 'next' ? 'nexttrack' : 'previoustrack']) { H[c === 'next' ? 'nexttrack' : 'previoustrack']({action: c}); return; }
     var el = media(); if (!el) return;
-    if (c === 'pause') el.pause(); else if (c === 'play') el.play();
+    // the site's own handlers keep its player UI in sync (YouTube); el.play() is the fallback
+    if (c === 'pause') { if (H.pause) H.pause({action: 'pause'}); else el.pause(); }
+    else if (c === 'play') { if (H.play) H.play({action: 'play'}); else { var r = el.play(); if (r && r.catch) r.catch(function(){}); } }
     else if (c === 'seek') el.currentTime = arg / 1000;
     else if (c === 'next') el.currentTime = Math.min(el.duration || 0, el.currentTime + 10);
     else if (c === 'prev') el.currentTime = Math.max(0, el.currentTime - 10);
@@ -75,6 +77,9 @@ object BgPlay {
 """.trimIndent()
 
     /** Set by the Activity: runs a command ("play"/"pause"/"next"/"prev"/"seek") in the tab that is playing. */
+    /** Mirrors Store.bgPlay (BgWebView reads it on every window visibility change). */
+    @Volatile var enabled = true
+
     @Volatile var onCommand: ((String, Long) -> Unit)? = null
     /** Set by the Activity: downloads artwork through the engine (so it uses the same proxy as the page). */
     @Volatile var loadArt: ((String) -> android.graphics.Bitmap?)? = null
@@ -93,6 +98,16 @@ object BgPlay {
     }
 
     fun stop(ctx: Context) { state = State(false, "", "", "", -1, 0, false, false); ctx.stopService(Intent(ctx, BgPlayService::class.java)) }
+}
+
+/**
+ * When the app goes to the background the window turns GONE/INVISIBLE and WebView tells Chromium the page is hidden:
+ * Chromium then pauses video (whatever the page's own JS thinks). While background playback is on, keep it "visible".
+ */
+class BgWebView(ctx: Context) : android.webkit.WebView(ctx) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(if (BgPlay.enabled) android.view.View.VISIBLE else visibility)
+    }
 }
 
 class BgPlayBridge(private val ctx: Context, private val tab: Tab, private val onPlaying: (Tab) -> Unit) {
