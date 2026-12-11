@@ -461,7 +461,7 @@ open class MainActivity : AppCompatActivity() {
         installCth(tab)
         w.addJavascriptInterface(AdBlockBridge { store.adblockOn(it) }, AdBlock.bridgeName) // pages ask it what the filters do on their site
         installUbo(tab)
-        w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it }, BgPlay.bridgeName)
+        w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it; askNotifications() }, BgPlay.bridgeName)
         installBgPlay(tab)
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
@@ -895,6 +895,30 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private var bgTab: Tab? = null
+
+    /** Artwork for the media notification, fetched through the engine like the page itself; scaled down for the notification. */
+    private fun loadArtwork(u: String): Bitmap? {
+        if (!u.startsWith("http")) return null
+        val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
+        conn.connectTimeout = 8000; conn.readTimeout = 8000
+        return try {
+            val bytes = conn.inputStream.use { it.readBytes() }
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            var ss = 1; while (o.outWidth / ss > 512 || o.outHeight / ss > 512) ss *= 2
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = ss })
+        } finally { conn.disconnect() }
+    }
+
+    private var notifAsked = false
+    /** Android 13+: the media notification needs the permission (playback works either way). Asked once per run. */
+    private fun askNotifications() {
+        if (notifAsked || Build.VERSION.SDK_INT < 33) return
+        notifAsked = true
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            permCb = null; permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        }
+    }
 
     private fun installCth(t: Tab) {
         t.cth?.remove(); t.cth = null
@@ -1437,7 +1461,8 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        BgPlay.onCommand = { c -> runOnUiThread { (bgTab ?: cur)?.web?.evaluateJavascript("window.__mbBgPlayCmd&&__mbBgPlayCmd('$c')", null) } }
+        BgPlay.onCommand = { c, arg -> runOnUiThread { (bgTab ?: cur)?.web?.evaluateJavascript("window.__mbBgPlayCmd&&__mbBgPlayCmd('$c',$arg)", null) } }
+        BgPlay.loadArt = { u -> loadArtwork(u) }
         ProfileLock.back()
         secureWindow()
         rootFrame.visibility = if (locked()) View.INVISIBLE else View.VISIBLE
@@ -1891,7 +1916,7 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         alive = false
-        BgPlay.onCommand = null; BgPlay.stop(this)
+        BgPlay.onCommand = null; BgPlay.loadArt = null; BgPlay.stop(this)
         AdBlock.onContentScript = null
         tabs.forEach { it.web.destroy() }
         tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start

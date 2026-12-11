@@ -290,4 +290,6 @@
     <string name="bgplay_play">Phát</string>
     <string name="bgplay_pause">Tạm dừng</string>
     <string name="bgplay_close">Đóng</string>
+    <string name="bgplay_next">Tiếp</string>
+    <string name="bgplay_prev">Trước</string>
 </resources>

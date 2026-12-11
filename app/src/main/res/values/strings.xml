@@ -290,4 +290,6 @@
     <string name="bgplay_play">Play</string>
     <string name="bgplay_pause">Pause</string>
     <string name="bgplay_close">Close</string>
+    <string name="bgplay_next">Next</string>
+    <string name="bgplay_prev">Previous</string>
 </resources>
