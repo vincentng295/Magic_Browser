@@ -1786,10 +1786,24 @@ open class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Accepts the system's CAs and our local one. Both are needed: Compat mode (and Cloudflare sites in Blind mode)
+     * present certificates of the local CA, other sites in Blind mode present their real certificate end to end.
+     */
     private fun trustOurCa(): javax.net.ssl.SSLSocketFactory {
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null); setCertificateEntry("vnpt", caCert) }
-        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
-        return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }.socketFactory
+        fun managerFor(ks: KeyStore?) = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            .apply { init(ks) }.trustManagers.filterIsInstance<javax.net.ssl.X509TrustManager>().first()
+        val system = managerFor(null)
+        val ours = managerFor(KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null); setCertificateEntry("vnpt", caCert) })
+        val both = object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = system.checkClientTrusted(chain, authType)
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                try { system.checkServerTrusted(chain, authType) }
+                catch (e: java.security.cert.CertificateException) { ours.checkServerTrusted(chain, authType) }
+            }
+            override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers + ours.acceptedIssuers
+        }
+        return SSLContext.getInstance("TLS").apply { init(null, arrayOf<javax.net.ssl.TrustManager>(both), null) }.socketFactory
     }
 
     // ============================== Lifecycle ==============================
