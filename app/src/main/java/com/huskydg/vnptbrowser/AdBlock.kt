@@ -54,6 +54,9 @@ object AdBlock {
     @Volatile var onContentScript: (() -> Unit)? = null
     val blocked = AtomicInteger(0)
 
+    /** Progress of a running download, "3/8"; empty when idle. */
+    @Volatile var progress = ""; private set
+
     val ready get() = qjs != null && (state == 2 || state == 3)
 
     class Hit(val url: String, val site: String, val type: String, val time: Long)
@@ -156,28 +159,31 @@ object AdBlock {
     /**
      * Downloads the lists (only the ones that changed, via If-Modified-Since) and reloads the engine.
      * [connect] opens a connection through the browser's own proxy settings.
+     * [force] downloads every enabled list again; [done] also gets how many lists succeeded out of how many.
      */
-    fun update(connect: (String) -> HttpURLConnection, done: (Boolean) -> Unit = {}) {
+    fun update(connect: (String) -> HttpURLConnection, force: Boolean = false, done: (ok: Boolean, got: Int, total: Int) -> Unit) {
         scope.launch {
             mutex.withLock {
                 val before = state
                 if (before == 2) state = 3
                 var ok = false
+                val wanted = LISTS.filter { listEnabled(it.id) }
+                var got = 0
                 try {
                     var changed = false
-                    for (d in LISTS.filter { listEnabled(it.id) }) {
+                    for ((i, d) in wanted.withIndex()) {
+                        progress = "${i + 1}/${wanted.size}"
                         val raw = rawFile(d)
                         try {
                             val c = connect(d.url)
-                            if (raw.exists()) c.ifModifiedSince = raw.lastModified()
+                            if (!force && raw.exists()) c.ifModifiedSince = raw.lastModified()
                             when (c.responseCode) {
                                 200 -> {
                                     val tmp = File(dir, d.id + ".tmp")
                                     c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-                                    if (tmp.length() > 0L && tmp.renameTo(raw)) changed = true else tmp.delete()
-                                    ok = true
+                                    if (tmp.length() > 0L && tmp.renameTo(raw)) { changed = true; ok = true; got++ } else tmp.delete()
                                 }
-                                304 -> ok = true
+                                304 -> { ok = true; got++ }
                             }
                             c.disconnect()
                         } catch (e: Exception) { /* keep the copy we have */ }
@@ -186,7 +192,8 @@ object AdBlock {
                     if (changed || before != 2) load()
                 } catch (e: Throwable) { ok = false }
                 if (state == 3) state = 2
-                done(ok)
+                progress = ""
+                done(ok, got, wanted.size)
             }
         }
     }

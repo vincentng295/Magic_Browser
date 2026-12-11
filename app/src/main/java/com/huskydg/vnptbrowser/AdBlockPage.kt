@@ -6,6 +6,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.LinearLayout
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.text.DateFormat
@@ -14,7 +16,8 @@ import java.util.Date
 /** uBlock Origin dashboard: status, per-site switch, filter lists, "My filters" and the blocked request log. */
 class AdBlockPage(
     ui: Ui, private val store: Store, private val host: PageHost, private val site: String?,
-    private val reloadTab: () -> Unit, private val update: (manual: Boolean) -> Unit,
+    private val reloadTab: () -> Unit, private val route: String,
+    private val update: (manual: Boolean, force: Boolean) -> Unit,
 ) : BasePage(ui) {
     private val handler = Handler(Looper.getMainLooper())
     private var shown = ""
@@ -27,7 +30,6 @@ class AdBlockPage(
 
     init {
         setHeader(ui.header(ctx.getString(R.string.ubo_dashboard), null, listOf(
-            ui.iconBtn(R.drawable.ic_refresh, ctx.getString(R.string.menu_adblock_update)) { update(true) },
             ui.iconBtn(R.drawable.ic_close, ctx.getString(R.string.close)) { host.close() })))
         refresh()
         handler.postDelayed(tick, 1500)
@@ -37,7 +39,7 @@ class AdBlockPage(
     override fun dispose() { handler.removeCallbacks(tick); super.dispose() }
 
     /** Changes whenever the engine or the log does, so the page only redraws when needed. */
-    private fun snapshot() = "${AdBlock.state} ${AdBlock.filters} ${AdBlock.blocked.get()} ${AdBlock.lastUpdate()}"
+    private fun snapshot() = "${AdBlock.state} ${AdBlock.filters} ${AdBlock.blocked.get()} ${AdBlock.lastUpdate()} ${AdBlock.progress}"
 
     private fun refresh() {
         shown = snapshot()
@@ -53,7 +55,7 @@ class AdBlockPage(
         out += { ui.tv(status, 14f, pal.onSurfaceVariant).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8)) } }
         out += { toggle(R.drawable.ic_block, ctx.getString(R.string.menu_adblock), null, store.adblock) { on ->
             store.adblock = on
-            if (on && AdBlock.updateDue()) update(false)
+            if (on && AdBlock.updateDue()) update(false, false)
             reloadTab(); refresh()
         } }
         if (site != null && store.adblock) out += {
@@ -75,6 +77,18 @@ class AdBlockPage(
 
         if (!SecondWindow.active) { // lists and "My filters" are edited in the first window only
         out += { ui.section(ctx.getString(R.string.ubo_lists)) }
+        val progress = AdBlock.progress
+        out += {
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(4))
+                addView(MaterialButton(ctx).apply {
+                    text = if (progress.isEmpty()) ctx.getString(R.string.ubo_download) else ctx.getString(R.string.ubo_downloading, progress)
+                    isEnabled = progress.isEmpty(); setIconResource(R.drawable.ic_download)
+                    setOnClickListener { update(true, true) }
+                }, LinearLayout.LayoutParams(-1, -2))
+                addView(ui.tv(route, 12f, pal.onSurfaceVariant))
+            }
+        }
         val last = AdBlock.lastUpdate()
         if (last > 0) out += { ui.tv(ctx.getString(R.string.ubo_last_update,
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last))), 12f, pal.onSurfaceVariant)
@@ -84,7 +98,7 @@ class AdBlockPage(
                 if (AdBlock.listDownloaded(d.id)) null else ctx.getString(R.string.ubo_not_downloaded),
                 AdBlock.listEnabled(d.id)) { on ->
                 AdBlock.setListEnabled(d.id, on)
-                if (on && !AdBlock.listDownloaded(d.id)) update(false)
+                if (on && !AdBlock.listDownloaded(d.id)) update(false, false)
             }
         }
         val mine = AdBlock.userFilters().lineSequence().count { it.isNotBlank() && !it.startsWith("!") }

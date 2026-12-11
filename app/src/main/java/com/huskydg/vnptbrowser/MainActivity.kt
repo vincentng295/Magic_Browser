@@ -1073,7 +1073,7 @@ open class MainActivity : AppCompatActivity() {
     private fun showDownloads() = showPage { DownloadsPage(Ui(this, pal), store, pageHost) }
     private fun showAdblockDashboard() = showPage {
         val site = cur?.url?.takeIf { it.startsWith("http") }?.let { hostName(it).removePrefix("www.") }
-        AdBlockPage(Ui(this, pal), store, pageHost, site, { cur?.web?.reload() }, { updateAdblock(it) })
+        AdBlockPage(Ui(this, pal), store, pageHost, site, { cur?.web?.reload() }, adblockRoute(), { manual, force -> updateAdblock(manual, force) })
     }
 
     private fun openDownload(e: Entry) {
@@ -1253,11 +1253,22 @@ open class MainActivity : AppCompatActivity() {
         return conn
     }
 
-    private fun updateAdblock(manual: Boolean) {
+    /** Where list downloads go, for the dashboard. They always follow the profile's connection. */
+    private fun adblockRoute() = when (store.mode) {
+        Store.MODE_DIRECT -> getString(R.string.ubo_route_direct)
+        Store.MODE_HTTP, Store.MODE_SOCKS -> getString(R.string.ubo_route_proxy, Store.MODE_NAMES[store.mode], "${store.proxyHost}:${store.proxyPort}")
+        else -> getString(R.string.ubo_route_engine, store.workerHost)
+    }
+
+    private fun updateAdblock(manual: Boolean, force: Boolean = false) {
         if (SecondWindow.active) { if (manual) toast(getString(R.string.w2_main_only)); return } // one writer for the list files
+        // fail closed: never fetch before the proxy or engine is up
+        if (!ready) { if (manual) toast(getString(R.string.ubo_not_ready)); return }
         if (manual) toast(getString(R.string.adblock_updating))
-        AdBlock.update({ u -> adblockConn(u) }) { ok ->
-            if (manual) runOnUiThread { toast(if (ok) getString(R.string.adblock_updated, AdBlock.filters) else getString(R.string.adblock_update_failed)) }
+        AdBlock.update({ u -> adblockConn(u) }, force) { ok, got, total ->
+            if (manual) runOnUiThread {
+                toast(if (ok) getString(R.string.ubo_downloaded, got, total, AdBlock.filters) else getString(R.string.adblock_update_failed))
+            }
         }
     }
 

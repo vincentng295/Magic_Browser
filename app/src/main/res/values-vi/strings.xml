@@ -263,4 +263,11 @@
     <string name="w2_unlock_first">Hãy mở khóa hồ sơ hiện tại trước</string>
     <string name="w2_no_vpn">Chế độ VPN chỉ chạy ở cửa sổ 1</string>
     <string name="w2_main_only">Hãy cập nhật danh sách lọc từ cửa sổ 1</string>
+    <string name="ubo_download">Tải bộ lọc</string>
+    <string name="ubo_downloading">Đang tải %1$s…</string>
+    <string name="ubo_downloaded">Đã tải %1$d/%2$d danh sách (%3$d bộ lọc)</string>
+    <string name="ubo_not_ready">Kết nối chưa sẵn sàng</string>
+    <string name="ubo_route_direct">Chế độ Direct: không dùng proxy</string>
+    <string name="ubo_route_proxy">Tải qua proxy %1$s %2$s</string>
+    <string name="ubo_route_engine">Tải qua engine Magic (Worker %1$s)</string>
 </resources>
