@@ -1,0 +1,106 @@
+(function () {
+const bridge = self[$BRIDGE$];
+if ( !bridge ) { return; }
+const hostname = location.hostname;
+if ( !hostname || !/^https?:$/.test(location.protocol) ) { return; }
+let topOrigin = location.origin;
+try {
+    const o = location.ancestorOrigins;
+    if ( o && o.length ) { topOrigin = o[o.length - 1]; }
+} catch (e) { }
+
+let page;
+try { page = JSON.parse(bridge.page(location.href, topOrigin)); } catch (e) { return; }
+if ( !page ) { return; }
+
+// Scriptlets. The library (uBO's own scriptlet framework with the scriptlets the filter lists use) is only
+// run when this page needs it, and the calls come from the app as data: no eval, so page CSP can't block it.
+if ( page.sc && page.sc.length ) {
+    (() => {
+/*$LIBRARY$*/
+        if ( typeof $scriptletSecret$ === 'undefined' ) { return; }
+        const g = self[$scriptletSecret$];
+        if ( !g ) { return; }
+        delete self[$scriptletSecret$];
+        const refs = g.functionRefs;
+        for ( const call of page.sc ) {
+            try { refs[call[0]](...call.slice(1)); } catch (e) { }
+        }
+    })();
+}
+
+// Cosmetic filters: constructable stylesheets are not subject to the page's style-src CSP
+const addCSS = css => {
+    if ( !css ) { return; }
+    try {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        document.adoptedStyleSheets = [ ...document.adoptedStyleSheets, sheet ];
+    } catch (e) { }
+};
+addCSS(page.css);
+
+// Generic cosmetic filters are keyed by class/id: tell the app which ones the page has (hashes mirror uBO's)
+if ( page.sv ) {
+    const hashFromStr = (type, s) => {
+        const len = s.length;
+        const step = len + 7 >>> 3;
+        let hash = (type << 5) + type ^ len;
+        for ( let i = 0; i < len; i += step ) {
+            hash = (hash << 5) + hash ^ s.charCodeAt(i);
+        }
+        return hash & 0xFFFFFF;
+    };
+    const exceptions = JSON.stringify(page.ex || []);
+    const seen = new Set();
+    const pending = new Set();
+    const collect = root => {
+        const hashes = [];
+        const visit = el => {
+            if ( el.nodeType !== 1 ) { return; }
+            const id = el.id;
+            if ( typeof id === 'string' && id !== '' && !seen.has('#' + id) ) {
+                seen.add('#' + id); hashes.push(hashFromStr(0x23, id));
+            }
+            const cl = el.classList;
+            for ( let i = 0; cl && i < cl.length; i++ ) {
+                const c = cl[i];
+                if ( seen.has('.' + c) ) { continue; }
+                seen.add('.' + c); hashes.push(hashFromStr(0x2E, c));
+            }
+        };
+        visit(root);
+        if ( root.querySelectorAll ) {
+            for ( const el of root.querySelectorAll('[id],[class]') ) { visit(el); }
+        }
+        return hashes;
+    };
+    const send = hashes => {
+        if ( hashes.length === 0 ) { return; }
+        try { addCSS(bridge.generic(hostname, JSON.stringify(hashes), exceptions)); } catch (e) { }
+    };
+    let timer = 0;
+    const flush = () => {
+        timer = 0;
+        const all = [];
+        for ( const node of pending ) { all.push(...collect(node)); }
+        pending.clear();
+        send(all);
+    };
+    const start = () => {
+        pending.add(document.documentElement);
+        flush();
+        new MutationObserver(records => {
+            for ( const r of records ) {
+                for ( const n of r.addedNodes ) { if ( n.nodeType === 1 ) { pending.add(n); } }
+            }
+            if ( pending.size !== 0 && timer === 0 ) { timer = setTimeout(flush, 400); }
+        }).observe(document, { childList: true, subtree: true });
+    };
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else {
+        start();
+    }
+}
+})();

@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object AdBlock {
     /** Bump when assets/ubo/ubo.js changes: compiled list caches from older bundles are dropped. */
-    private const val VERSION = "1"
+    private const val VERSION = "2"
     private const val UPDATE_EVERY_MS = 3L * 24 * 3600 * 1000
 
     class ListDef(val id: String, val name: String, val url: String)
@@ -42,6 +42,15 @@ object AdBlock {
     /** 0 = not started, 1 = loading lists, 2 = ready, 3 = updating lists (still ready with the old ones), 4 = failed */
     @Volatile var state = 0; private set
     @Volatile var filters = 0; private set
+    @Volatile var cosmeticFilters = 0; private set
+    @Volatile var scriptletFilters = 0; private set
+
+    /** Name of the JavascriptInterface object pages call (random per process, so pages can't look for a fixed name). */
+    val bridgeName = "__ubo" + java.lang.Long.toHexString(java.util.Random().nextLong() and 0xffffffffffL)
+    /** Document-start script (cosmetic filters + scriptlets) for WebViews; empty until the lists are loaded. */
+    @Volatile var contentScript = ""; private set
+    /** Called (on a background thread) when [contentScript] changes, so tabs can re-register it. */
+    @Volatile var onContentScript: (() -> Unit)? = null
     val blocked = AtomicInteger(0)
 
     val ready get() = qjs != null && (state == 2 || state == 3)
@@ -76,6 +85,7 @@ object AdBlock {
                 e.function("__readAsset") { args -> app.assets.open(args[0] as String).bufferedReader().use { it.readText() } }
                 e.evaluate<Any?>(app.assets.open("ubo/ubo.js").bufferedReader().use { it.readText() })
                 e.evaluate<Any?>("UBO.initPSL(__readAsset('ubo/psl.dat'))")
+                e.evaluate<Any?>("UBO.initResources(__readAsset('ubo/scriptlets.json'))")
                 e.evaluate<Any?>("globalThis.__c = {}")
                 qjs = e
             }
@@ -91,7 +101,7 @@ object AdBlock {
                 if (cmp.exists() && cmp.lastModified() >= raw.lastModified()) {
                     js("globalThis.__c[${q(d.id)}] = __readFile(${q(cmp.absolutePath)}); 0")
                 } else {
-                    val compiled = js("globalThis.__c[${q(d.id)}] = UBO.compile(${q(d.name)}, __readFile(${q(raw.absolutePath)}))") as? String ?: continue
+                    val compiled = js("globalThis.__c[${q(d.id)}] = UBO.compile(${q(d.name)}, __readFile(${q(raw.absolutePath)}), ${d.id.startsWith("ublock-")})") as? String ?: continue
                     cmp.writeText(compiled)
                 }
                 any = true
@@ -99,7 +109,11 @@ object AdBlock {
             if (any) {
                 js("UBO.useCompiled(Object.values(globalThis.__c))")
                 filters = (js("UBO.filterCount()") as? Number)?.toInt() ?: 0
+                cosmeticFilters = (js("UBO.cosmeticCount()") as? Number)?.toInt() ?: 0
+                scriptletFilters = (js("UBO.scriptletCount()") as? Number)?.toInt() ?: 0
+                contentScript = js("UBO.contentScript(${q(bridgeName)})") as? String ?: ""
                 state = 2
+                onContentScript?.invoke()
             } else state = 0 // nothing downloaded yet: update() will fill it
         } catch (e: Throwable) { state = 4 }
     }
@@ -157,4 +171,30 @@ object AdBlock {
             if ((r as? Number)?.toInt() == 1) { blocked.incrementAndGet(); true } else false
         } catch (t: Throwable) { false }
     }
+
+    /** Cosmetic filters + scriptlet calls for a page, as JSON (see ubo/src/entry.js). Called from WebView's JavaScript bridge thread. */
+    fun pageData(url: String): String {
+        val e = qjs ?: return "{}"
+        if (state != 2 && state != 3) return "{}"
+        return try { runBlocking { e.evaluate<Any?>("UBO.page(${q(url)})") } as? String ?: "{}" } catch (t: Throwable) { "{}" }
+    }
+
+    /** Generic cosmetic selectors for the classes/ids a page has (hashes as JSON array). */
+    fun genericCss(hostname: String, hashesJson: String, exceptionsJson: String): String {
+        val e = qjs ?: return ""
+        if (state != 2 && state != 3) return ""
+        return try {
+            runBlocking { e.evaluate<Any?>("UBO.generic(${q(hostname)},${q(hashesJson)},${q(exceptionsJson)})") } as? String ?: ""
+        } catch (t: Throwable) { "" }
+    }
+}
+
+/** The object pages talk to (as `window[AdBlock.bridgeName]`) to get what the filters do on their site. */
+class AdBlockBridge(private val enabled: () -> Boolean) {
+    @android.webkit.JavascriptInterface
+    fun page(url: String, topOrigin: String): String = if (enabled()) AdBlock.pageData(url) else "{}"
+
+    @android.webkit.JavascriptInterface
+    fun generic(hostname: String, hashesJson: String, exceptionsJson: String): String =
+        if (enabled()) AdBlock.genericCss(hostname, hashesJson, exceptionsJson) else ""
 }

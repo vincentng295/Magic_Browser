@@ -222,7 +222,7 @@
     <string name="profile_conn_inherit">Use the main profile connection (proxy/Worker)</string>
     <string name="menu_adblock">Ad blocker (uBlock Origin)</string>
     <string name="menu_adblock_update">Update filter lists</string>
-    <string name="adblock_sub">Blocked %1$d requests · %2$d filters</string>
+    <string name="adblock_sub">Blocked %1$d requests · %2$d network, %3$d cosmetic, %4$d scriptlet filters</string>
     <string name="adblock_loading">Loading filter lists…</string>
     <string name="adblock_no_lists">No filter lists yet: they download when the connection is ready</string>
     <string name="adblock_failed">Could not start the filter engine</string>

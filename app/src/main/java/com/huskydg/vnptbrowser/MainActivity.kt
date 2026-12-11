@@ -79,6 +79,7 @@ class Tab(val web: WebView) {
     var thumb: Bitmap? = null
     var rtc: androidx.webkit.ScriptHandler? = null
     var cth: androidx.webkit.ScriptHandler? = null
+    var ubo: androidx.webkit.ScriptHandler? = null
     /** Isolated tab ("Tab độc lập"): name of its temporary WebView profile (own cookies/storage/cache), null for normal tabs. */
     var profile: String? = null
     var cookies: CookieManager? = null
@@ -178,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(s)
         pal = Palette(this)
         AdBlock.init(applicationContext) // uBlock Origin filter engine (process-wide; loads its saved lists in the background)
+        AdBlock.onContentScript = { runOnUiThread { if (alive) tabs.forEach { installUbo(it) } } } // lists (re)loaded: new cosmetic/scriptlet script
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -407,6 +409,8 @@ class MainActivity : AppCompatActivity() {
         (tab.cookies ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         installRtc(tab)
         installCth(tab)
+        w.addJavascriptInterface(AdBlockBridge { store.adblock }, AdBlock.bridgeName) // pages ask it what the filters do on their site
+        installUbo(tab)
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
@@ -823,6 +827,14 @@ class MainActivity : AppCompatActivity() {
         t.rtc = WebViewCompat.addDocumentStartJavaScript(t.web, WebRtcGuard.script(exitIp), setOf("*"))
     }
 
+    /** uBlock Origin cosmetic filters + scriptlets for this tab's pages (the script asks the app what applies to each site). */
+    private fun installUbo(t: Tab) {
+        t.ubo?.remove(); t.ubo = null
+        val js = AdBlock.contentScript
+        if (js.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.ubo = WebViewCompat.addDocumentStartJavaScript(t.web, js, setOf("*"))
+    }
+
     private fun installCth(t: Tab) {
         t.cth?.remove(); t.cth = null
         // Isolated tabs always get their own fresh fingerprint (own seed), even if spoofing is off for normal tabs
@@ -1118,7 +1130,7 @@ class MainActivity : AppCompatActivity() {
             adblockUpdate = { updateAdblock(true) },
             adblockSub = when (AdBlock.state) {
                 1 -> getString(R.string.adblock_loading)
-                2, 3 -> getString(R.string.adblock_sub, AdBlock.blocked.get(), AdBlock.filters)
+                2, 3 -> getString(R.string.adblock_sub, AdBlock.blocked.get(), AdBlock.filters, AdBlock.cosmeticFilters, AdBlock.scriptletFilters)
                 4 -> getString(R.string.adblock_failed)
                 else -> getString(R.string.adblock_no_lists)
             },
@@ -1728,6 +1740,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         alive = false
+        AdBlock.onContentScript = null
         tabs.forEach { it.web.destroy() }
         tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start
         tabs.clear()

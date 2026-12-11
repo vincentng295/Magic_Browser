@@ -48,7 +48,17 @@ if (typeof globalThis.setTimeout === 'undefined') {
     globalThis.clearTimeout = () => {};
 }
 if (typeof globalThis.structuredClone === 'undefined') {
-    globalThis.structuredClone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    // Enough for uBO: primitives, arrays, plain objects, Map and Set (including nested ones)
+    const clone = v => {
+        if (v === null || typeof v !== 'object') { return v; }
+        if (Array.isArray(v)) { return v.map(clone); }
+        if (v instanceof Map) { return new Map(Array.from(v, ([ k, x ]) => [ clone(k), clone(x) ])); }
+        if (v instanceof Set) { return new Set(Array.from(v, clone)); }
+        const out = {};
+        for (const k of Object.keys(v)) { out[k] = clone(v[k]); }
+        return out;
+    };
+    globalThis.structuredClone = clone;
 }
 
 // Just enough of URL for uBO's parser (hostname punycoding) and URL-skipping.
@@ -76,5 +86,15 @@ if (typeof globalThis.URL === 'undefined') {
         }
         set href(v) { const u = new URL(v); Object.assign(this, u); }
         toString() { return this.href; }
+    };
+}
+
+// uBO's background-page code expects a few vAPI members; the engines are only driven synchronously here.
+if (typeof globalThis.vAPI === 'undefined') {
+    const timer = { on() {}, off() {}, onidle() {}, offon() {}, ongoing() { return false; } };
+    globalThis.vAPI = {
+        defer: { create() { return timer; } },
+        tabs: { insertCSS() {} },
+        webextFlavor: { soup: new Set(), env: [] },
     };
 }

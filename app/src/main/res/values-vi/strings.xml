@@ -222,7 +222,7 @@
     <string name="profile_conn_inherit">Dùng kết nối (proxy/Worker) của hồ sơ chính</string>
     <string name="menu_adblock">Chặn quảng cáo (uBlock Origin)</string>
     <string name="menu_adblock_update">Cập nhật danh sách bộ lọc</string>
-    <string name="adblock_sub">Đã chặn %1$d yêu cầu · %2$d bộ lọc</string>
+    <string name="adblock_sub">Đã chặn %1$d yêu cầu · %2$d bộ lọc mạng, %3$d cosmetic, %4$d scriptlet</string>
     <string name="adblock_loading">Đang nạp danh sách bộ lọc…</string>
     <string name="adblock_no_lists">Chưa có danh sách bộ lọc: sẽ tải khi kết nối sẵn sàng</string>
     <string name="adblock_failed">Không khởi động được bộ lọc</string>
