@@ -116,7 +116,7 @@ class BgPlayService : Service() {
 
     override fun onBind(i: Intent?): IBinder? = null
 
-    private fun cmd(c: String, arg: Long = 0) = BgPlay.onCommand?.invoke(c, arg)
+    private fun cmd(c: String, arg: Long = 0) { BgPlay.onCommand?.invoke(c, arg) }
 
     private fun ensureSession(): android.media.session.MediaSession {
         session?.let { return it }
