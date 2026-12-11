@@ -141,6 +141,8 @@ open class MainActivity : AppCompatActivity() {
     private lateinit var status: ImageView
     private lateinit var progress: LinearProgressIndicator
     private lateinit var swipe: SwipeRefreshLayout
+    private lateinit var webArea: FrameLayout
+    private lateinit var connect: ConnectScreen
     private lateinit var container: FrameLayout
     private lateinit var suggestList: ListView
     private lateinit var findBar: LinearLayout
@@ -266,7 +268,13 @@ open class MainActivity : AppCompatActivity() {
         mainCol.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
         mainCol.addView(findBar)
         mainCol.addView(suggestList, LinearLayout.LayoutParams(-1, 0, 1f))
-        mainCol.addView(swipe, LinearLayout.LayoutParams(-1, 0, 1f))
+        // the web area: pages, with the "Establishing connection…" screen over them until the proxy is ready
+        connect = ConnectScreen(Ui(this, pal), { startEngine() }, { showSettings() })
+        webArea = FrameLayout(this).apply {
+            addView(swipe, FrameLayout.LayoutParams(-1, -1))
+            addView(connect.view, FrameLayout.LayoutParams(-1, -1))
+        }
+        mainCol.addView(webArea, LinearLayout.LayoutParams(-1, 0, 1f))
         mainCol.addView(bottomBar)
 
         fullHolder = FrameLayout(this).apply { visibility = View.GONE; setBackgroundColor(Color.BLACK) }
@@ -373,6 +381,11 @@ open class MainActivity : AppCompatActivity() {
     /** 4 = Direct / HTTP / SOCKS5 mode: not tunneled through the Worker (red broken padlock). 0 = starting, 1 = secure (ECH), 2 = error, 3 = connected but this page's site has no ECH (name visible) */
     private fun setStatus(k: Int) {
         statusKind = k
+        when (k) {
+            0 -> connect.connecting(connectHow())
+            2 -> {} // showError() fills in the message
+            else -> connect.hide()
+        }
         status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; 3 -> R.drawable.ic_lock_alert; 4 -> R.drawable.ic_lock_broken; else -> R.drawable.ic_search })
         status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2, 4 -> pal.error; 3 -> Color.rgb(0xF9, 0xA8, 0x25); else -> pal.onSurfaceVariant })
     }
@@ -1140,7 +1153,7 @@ open class MainActivity : AppCompatActivity() {
         suggestTargets = items.map { it.target }
         suggestList.adapter = SugAdapter(items)
         suggestList.visibility = View.VISIBLE
-        swipe.visibility = View.GONE
+        webArea.visibility = View.GONE
     }
 
     private inner class SugAdapter(val items: List<Sug>) : BaseAdapter() {
@@ -1167,7 +1180,7 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private fun hideSuggestions() {
-        if (suggestList.visibility == View.VISIBLE) { suggestList.visibility = View.GONE; swipe.visibility = View.VISIBLE }
+        if (suggestList.visibility == View.VISIBLE) { suggestList.visibility = View.GONE; webArea.visibility = View.VISIBLE }
     }
 
     // ============================== Bookmarks / history / downloads ==============================
@@ -1876,8 +1889,14 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private fun showError(m: String) {
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.blocked_title)).setMessage(m)
-            .setPositiveButton(getString(R.string.retry)) { _, _ -> startEngine() }.show()
+        connect.failed(m) // over the web area, with Retry and the connection settings (fail-closed: no page loads)
+    }
+
+    /** One line for the connecting screen: what the browser connects through. */
+    private fun connectHow(): String = when (store.mode) {
+        Store.MODE_DIRECT -> getString(R.string.connect_via_direct)
+        Store.MODE_HTTP, Store.MODE_SOCKS -> getString(R.string.connect_via_proxy, store.proxyHost.trim() + ":" + store.proxyPort)
+        else -> getString(R.string.connect_via_worker, store.workerHost)
     }
 
     // ============================== Trust local CA ==============================
