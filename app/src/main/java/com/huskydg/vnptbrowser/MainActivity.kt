@@ -26,6 +26,7 @@ import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
@@ -79,6 +80,8 @@ class Tab(val web: WebView) {
     var thumb: Bitmap? = null
     var rtc: androidx.webkit.ScriptHandler? = null
     var cth: androidx.webkit.ScriptHandler? = null
+    var ubo: androidx.webkit.ScriptHandler? = null
+    var bgp: androidx.webkit.ScriptHandler? = null
     /** Isolated tab ("Tab độc lập"): name of its temporary WebView profile (own cookies/storage/cache), null for normal tabs. */
     var profile: String? = null
     var cookies: CookieManager? = null
@@ -103,7 +106,7 @@ class Dl(val name: String) {
     @Volatile var cancelled = false
 }
 
-class MainActivity : AppCompatActivity() {
+open class MainActivity : AppCompatActivity() {
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     // Mobile UA like regular Chrome: drop "; wv" and "Version/x.y" so Google doesn't treat it as an embedded WebView
@@ -113,8 +116,17 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val ACTION_STOP_VPN = "com.huskydg.vnptbrowser.action.STOP_VPN"
-        @Volatile var alive = false // VpnModeService stops the engine itself when VPN Mode ends after the Activity is gone
+        private const val EXTRA_SHOW_PROFILES = "show_profiles"
+        /** Browser + web app windows living in this process; they share the engine, cookies and filters. */
+        val instances = java.util.Collections.synchronizedSet(mutableSetOf<MainActivity>())
+        /** Any window up? VpnModeService stops the engine itself when VPN Mode ends after the last one is gone. */
+        val alive get() = instances.isNotEmpty()
     }
+
+    /** True in [WebAppActivity]: one site, full screen, no address/tab bars, no saved session (see WebShortcut). */
+    protected open val webApp = false
+    private var live = false
+    private var appColor = 0
 
     private lateinit var store: Store
     private lateinit var pal: Palette
@@ -129,6 +141,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: ImageView
     private lateinit var progress: LinearProgressIndicator
     private lateinit var swipe: SwipeRefreshLayout
+    private lateinit var webArea: FrameLayout
+    private lateinit var connect: ConnectScreen
     private lateinit var container: FrameLayout
     private lateinit var suggestList: ListView
     private lateinit var findBar: LinearLayout
@@ -172,11 +186,15 @@ class MainActivity : AppCompatActivity() {
 
     // ============================== UI ==============================
     override fun onCreate(s: Bundle?) {
+        if (SecondWindow.active && SecondWindow.profileId == null) { super.onCreate(null); finish(); return } // its profile is gone
         store = Store(this)
         if (!store.isMain && !isolatedSupported()) { Store.setActive(this, Store.MAIN); store = Store(this) } // no WebView profiles: user profiles can't keep their data apart
         applyNightMode()
         super.onCreate(s)
         pal = Palette(this)
+        AdBlock.clearLog() // the log never carries over to another user profile
+        AdBlock.init(applicationContext) // uBlock Origin filter engine (process-wide; loads its saved lists in the background)
+        AdBlock.onContentScript = { instances.toList().forEach { a -> a.runOnUiThread { if (a.live) a.tabs.forEach { a.installUbo(it) } } } } // lists (re)loaded: new cosmetic/scriptlet script
 
         mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -250,7 +268,13 @@ class MainActivity : AppCompatActivity() {
         mainCol.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
         mainCol.addView(findBar)
         mainCol.addView(suggestList, LinearLayout.LayoutParams(-1, 0, 1f))
-        mainCol.addView(swipe, LinearLayout.LayoutParams(-1, 0, 1f))
+        // the web area: pages, with the "Establishing connection…" screen over them until the proxy is ready
+        connect = ConnectScreen(Ui(this, pal), { startEngine() }, { showSettings() })
+        webArea = FrameLayout(this).apply {
+            addView(swipe, FrameLayout.LayoutParams(-1, -1))
+            addView(connect.view, FrameLayout.LayoutParams(-1, -1))
+        }
+        mainCol.addView(webArea, LinearLayout.LayoutParams(-1, 0, 1f))
         mainCol.addView(bottomBar)
 
         fullHolder = FrameLayout(this).apply { visibility = View.GONE; setBackgroundColor(Color.BLACK) }
@@ -273,26 +297,73 @@ class MainActivity : AppCompatActivity() {
         })
 
         recolor()
-        alive = true
+        live = true; instances.add(this)
+        if (webApp) { topBar.visibility = View.GONE; bottomBar.visibility = View.GONE; barsHidden = true; appTaskDescription(null) }
         showLastCrash()
         // Keep a live WebView (offline New Tab page) from the very start: before, there was none until the engine
         // was ready, and the WebView browser process idled with no WebView -> native SIGTRAP after ~10 s.
         if (tabs.isEmpty()) newTab(null)
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
-        startEngine(reuse = Engine.vpnActive())
+        startEngine(reuse = Engine.vpnActive() || (instances.size > 1 && Engine.proxyPort() != 0L)) // another window already runs it
+        takeLink(intent)
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
-        if (!store.welcomed) showWelcome()
+        if (!store.welcomed && !SecondWindow.active && !webApp) showWelcome()
     }
 
-    /** First launch only: recommend self-hosting the Worker instead of the shared test one. */
+    /** First launch only: introduces the browser and recommends self-hosting the Worker. */
     private fun showWelcome() {
         store.welcomed = true
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.welcome_title))
-            .setMessage(getString(R.string.welcome_msg, Store.REPO_URL))
-            .setCancelable(false)
-            .setPositiveButton(getString(R.string.welcome_open_guide)) { _, _ -> newTab(Store.REPO_URL) }
-            .setNegativeButton(getString(R.string.welcome_later), null)
-            .show()
+        showPage {
+            IntroPage(Ui(this, pal), { setDefaultBrowser() },
+                guide = { closePage(); linkUrl = Store.REPO_URL; openLink() }, done = { closePage() })
+        }
+    }
+
+    private val roleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) toast(getString(R.string.default_browser_done))
+    }
+
+    /** Android 12+ only hands web links from other apps to the default browser. */
+    private fun setDefaultBrowser() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val rm = getSystemService(android.app.role.RoleManager::class.java)
+                val role = android.app.role.RoleManager.ROLE_BROWSER
+                if (rm.isRoleHeld(role)) { toast(getString(R.string.default_browser_done)); return }
+                // the system silently refuses the request after the user declined it twice: settings still work then
+                if (rm.isRoleAvailable(role) && !getPreferences(MODE_PRIVATE).getBoolean("asked_role", false)) {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("asked_role", true).apply()
+                    roleLauncher.launch(rm.createRequestRoleIntent(role)); return
+                }
+            }
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        } catch (e: Exception) { toast(getString(R.string.default_browser_manual)) }
+    }
+
+    // ---- links from other apps ----
+    private var linkUrl: String? = null // waits until the connection is up and the profile is open
+
+    /** Takes the web link out of [i] (a tapped link, or shared text), so it isn't opened again later. */
+    private fun takeLink(i: Intent?) {
+        if (i == null || (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 && !webApp)) return
+        val text = when (i.action) {
+            Intent.ACTION_VIEW -> i.dataString
+            Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        // http(s) only: this Activity is exported, other apps must not get javascript: or file: URLs loaded
+        linkUrl = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(text.trim())?.value ?: return
+        setIntent(Intent(this, javaClass))
+    }
+
+    private fun openLink() {
+        val u = linkUrl ?: return
+        if (!ready || locked() || pickerOpen) return
+        linkUrl = null
+        if (page !is IntroPage) closePage()
+        exitFullscreen()
+        if (webApp && cur != null) { cur?.web?.loadUrl(u); return } // a web app has one window: load into it
+        newTab(u)
     }
 
     private fun ripple(): Drawable? {
@@ -310,6 +381,11 @@ class MainActivity : AppCompatActivity() {
     /** 4 = Direct / HTTP / SOCKS5 mode: not tunneled through the Worker (red broken padlock). 0 = starting, 1 = secure (ECH), 2 = error, 3 = connected but this page's site has no ECH (name visible) */
     private fun setStatus(k: Int) {
         statusKind = k
+        when (k) {
+            0 -> connect.connecting(connectHow())
+            2 -> {} // showError() fills in the message
+            else -> connect.hide()
+        }
         status.setImageResource(when (k) { 1 -> R.drawable.ic_lock; 2 -> R.drawable.ic_warning; 3 -> R.drawable.ic_lock_alert; 4 -> R.drawable.ic_lock_broken; else -> R.drawable.ic_search })
         status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2, 4 -> pal.error; 3 -> Color.rgb(0xF9, 0xA8, 0x25); else -> pal.onSurfaceVariant })
     }
@@ -376,7 +452,8 @@ class MainActivity : AppCompatActivity() {
      * @param parent for popups: share the opener's profile
      */
     private fun newTab(url: String?, load: Boolean = true, isolated: Boolean = false, parent: Tab? = null): Tab {
-        val tab = Tab(WebView(this))
+        BgPlay.enabled = store.bgPlay
+        val tab = Tab(BgWebView(this))
         val w = tab.web
         val profName = parent?.profile ?: if (isolated) TMP_PREFIX + java.util.UUID.randomUUID().toString().replace("-", "").take(12) else null
         if (profName != null) {
@@ -406,6 +483,10 @@ class MainActivity : AppCompatActivity() {
         (tab.cookies ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         installRtc(tab)
         installCth(tab)
+        w.addJavascriptInterface(AdBlockBridge { store.adblockOn(it) }, AdBlock.bridgeName) // pages ask it what the filters do on their site
+        installUbo(tab)
+        w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it; askNotifications() }, BgPlay.bridgeName)
+        installBgPlay(tab)
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
@@ -439,6 +520,17 @@ class MainActivity : AppCompatActivity() {
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) {
                 if (caCert != null && signedByOurCa(e.certificate)) h.proceed() else h.cancel()
             }
+            /** uBlock Origin network filtering: sub-requests only (never the page itself), judged against the page or frame they come from. */
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                if (r.isForMainFrame || !store.adblockOn(tab.url) || !AdBlock.ready) return null
+                val u = r.url.toString()
+                if (!u.startsWith("http://") && !u.startsWith("https://")) return null
+                val origin = r.requestHeaders["Referer"]?.takeIf { it.isNotBlank() } ?: tab.url
+                if (origin.isBlank()) return null
+                return if (AdBlock.shouldBlock(u, origin, requestType(r), record = tab.profile == null))
+                    WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                else null
+            }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url.toString()
                 if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("about:") ||
@@ -467,6 +559,7 @@ class MainActivity : AppCompatActivity() {
                 if (isNewTabUrl(u)) { tab.url = ""; tab.title = getString(R.string.new_tab) }
                 else { tab.url = u; tab.title = v.title ?: u; if (tab.profile == null) store.addHistory(tab.title, u) } // isolated tabs leave no history
                 if (tab === cur) { setUrlText(tab.url); updateStar(); refreshLock() }
+                if (webApp && tab === cur) readThemeColor(v)
             }
         }
         w.webChromeClient = object : WebChromeClient() {
@@ -583,8 +676,9 @@ class MainActivity : AppCompatActivity() {
     /** Deletes a temporary profile once no tab uses it. WebView may still hold it for a moment, so retry; leftovers are swept at next start. */
     private fun releaseProfile(name: String, attempt: Int = 0) {
         if (tabs.any { it.profile == name }) return
+        if (!live) return
         try { ProfileStore.getInstance().deleteProfile(name) }
-        catch (e: IllegalStateException) { if (alive && attempt < 10) container.postDelayed({ releaseProfile(name, attempt + 1) }, 700L) }
+        catch (e: IllegalStateException) { if (live && attempt < 10) container.postDelayed({ releaseProfile(name, attempt + 1) }, 700L) }
         catch (e: Exception) { /* unsupported / already gone */ }
     }
 
@@ -749,7 +843,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val ps = ProfileStore.getInstance()
             val live = tabs.mapNotNull { it.profile }.toSet()
-            val keep = Store.profiles(this).map { Store.webProfileName(it.id) }.toSet() // deleted user profiles leave their WebView data behind
+            val keep = Store.profiles(this).filter { (it.window == 2) == SecondWindow.active }.map { Store.webProfileName(it.id) }.toSet() // deleted user profiles leave their WebView data behind
             for (n in ps.getAllProfileNames()) {
                 val stale = (n.startsWith(TMP_PREFIX) && n !in live) || (n.startsWith(Store.WEB_PREFIX) && n !in keep)
                 if (stale) try { ps.deleteProfile(n) } catch (e: Throwable) { }
@@ -773,6 +867,7 @@ class MainActivity : AppCompatActivity() {
         urlPill.background = shape(if (iso) ISO_PILL else pal.surfaceContainerHigh, 24)
         urlBar.setTextColor(if (iso) ISO_TEXT else pal.onSurface); urlBar.setHintTextColor(if (iso) ISO_SUB else pal.onSurfaceVariant)
         bottomBar.setBackgroundColor(if (iso) ISO_BAR else pal.surfaceContainer)
+        if (webApp && appColor != 0) applyAppColor(appColor)
         val tint = ColorStateList.valueOf(if (iso) ISO_SUB else pal.onSurfaceVariant)
         icons.forEach { it.imageTintList = tint }
         container.setBackgroundColor(if (iso) ISO_BG else pal.surface)
@@ -793,6 +888,7 @@ class MainActivity : AppCompatActivity() {
         w.settings.userAgentString = if (d) DESKTOP_UA else mobileUa
         w.settings.useWideViewPort = d
         w.settings.loadWithOverviewMode = d
+        w.settings.mediaPlaybackRequiresUserGesture = !store.bgPlay // Play from the notification has no user gesture
         w.settings.textZoom = store.textZoom
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, night())
@@ -809,6 +905,103 @@ class MainActivity : AppCompatActivity() {
         t.rtc?.remove(); t.rtc = null
         if (!store.webrtcGuard || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         t.rtc = WebViewCompat.addDocumentStartJavaScript(t.web, WebRtcGuard.script(exitIp), setOf("*"))
+    }
+
+    /** uBlock Origin cosmetic filters + scriptlets for this tab's pages (the script asks the app what applies to each site). */
+    private fun installUbo(t: Tab) {
+        t.ubo?.remove(); t.ubo = null
+        val js = AdBlock.contentScript
+        if (js.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.ubo = WebViewCompat.addDocumentStartJavaScript(t.web, js, setOf("*"))
+    }
+
+    /** Background playback (see BgPlay): pages always look visible and report when media plays. */
+    private fun installBgPlay(t: Tab) {
+        t.bgp?.remove(); t.bgp = null
+        if (!store.bgPlay || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.bgp = WebViewCompat.addDocumentStartJavaScript(t.web, BgPlay.script, setOf("*"))
+    }
+
+    private var bgTab: Tab? = null
+
+    /** Artwork for the media notification, fetched through the engine like the page itself; scaled down for the notification. */
+    private fun loadArtwork(u: String): Bitmap? {
+        if (!u.startsWith("http")) return null
+        val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
+        conn.connectTimeout = 8000; conn.readTimeout = 8000
+        return try {
+            val bytes = conn.inputStream.use { it.readBytes() }
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            var ss = 1; while (o.outWidth / ss > 512 || o.outHeight / ss > 512) ss *= 2
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = ss })
+        } finally { conn.disconnect() }
+    }
+
+    /** "Install / Add to Home screen": asks for the name, then pins a launcher shortcut with the site's icon. */
+    private fun installShortcut() {
+        val t = cur ?: return
+        val url = t.url
+        if (!url.startsWith("http")) { toast(getString(R.string.install_not_web)); return }
+        if (!WebShortcut.supported(this)) { toast(getString(R.string.install_unsupported)); return }
+        val host = Uri.parse(url).host ?: ""
+        val input = EditText(this).apply { setText(t.title.ifEmpty { host }); setSelectAllOnFocus(true); isSingleLine = true }
+        val asApp = CheckBox(this).apply { text = getString(R.string.install_as_app); isChecked = true }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input); addView(asApp)
+            addView(TextView(this@MainActivity).apply { text = getString(R.string.install_as_app_sub); textSize = 12f; setTextColor(pal.onSurfaceVariant) })
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.menu_install).setView(box)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.install_add) { _, _ ->
+                val name = input.text.toString().trim().ifEmpty { host }
+                t.web.evaluateJavascript(WebShortcut.ICON_JS) { r ->
+                    val iconUrl = r?.trim('"')?.replace("\\/", "/") ?: ""
+                    val small = if (t.profile == null) Fav.get(this, host) else null
+                    Executors.newSingleThreadExecutor().execute {
+                        val big = if (iconUrl.startsWith("http")) try { loadArtwork(iconUrl) } catch (_: Throwable) { null } else null
+                        val bmp = WebShortcut.icon(big ?: small ?: t.web.favicon, name, host)
+                        runOnUiThread { if (!WebShortcut.pin(this, url, name, bmp, asApp.isChecked)) toast(getString(R.string.install_unsupported)) }
+                    }
+                }
+            }.show()
+    }
+
+    /** Web app: status/navigation bars take the site's <meta name="theme-color">, like an installed PWA. */
+    private fun readThemeColor(v: WebView) {
+        v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:''})()") { r ->
+            val c = try { Color.parseColor(r?.trim('"')?.trim() ?: "") } catch (_: Exception) { 0 }
+            if (c != 0 && c != appColor) { appColor = c; applyAppColor(c) }
+            appTaskDescription(v.title)
+        }
+    }
+
+    private fun applyAppColor(c: Int) {
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.5
+        window.statusBarColor = c; window.navigationBarColor = c
+        rootFrame.setBackgroundColor(c); mainCol.setBackgroundColor(c)
+        WindowInsetsControllerCompat(window, window.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+    }
+
+    /** Name and icon of the web app in Recents (its own task, apart from the browser). */
+    private fun appTaskDescription(title: String?) {
+        val name = intent?.getStringExtra(WebShortcut.EXTRA_NAME) ?: title ?: return
+        val host = intent?.data?.host ?: ""
+        val icon = WebShortcut.icon(Fav.get(this, host), name, host)
+        @Suppress("DEPRECATION")
+        setTaskDescription(android.app.ActivityManager.TaskDescription(name, icon, if (appColor != 0) appColor else pal.surface))
+    }
+
+    private var notifAsked = false
+    /** Android 13+: the media notification needs the permission (playback works either way). Asked once per run. */
+    private fun askNotifications() {
+        if (notifAsked || Build.VERSION.SDK_INT < 33) return
+        notifAsked = true
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            permCb = null; permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        }
     }
 
     private fun installCth(t: Tab) {
@@ -851,6 +1044,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showBars() {
         scrollAccum = 0
+        if (webApp) return
         if (barsHidden) {
             barsLockUntil = SystemClock.uptimeMillis() + 600
             topBar.visibility = View.VISIBLE; bottomBar.visibility = View.VISIBLE; barsHidden = false
@@ -959,7 +1153,7 @@ class MainActivity : AppCompatActivity() {
         suggestTargets = items.map { it.target }
         suggestList.adapter = SugAdapter(items)
         suggestList.visibility = View.VISIBLE
-        swipe.visibility = View.GONE
+        webArea.visibility = View.GONE
     }
 
     private inner class SugAdapter(val items: List<Sug>) : BaseAdapter() {
@@ -986,7 +1180,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideSuggestions() {
-        if (suggestList.visibility == View.VISIBLE) { suggestList.visibility = View.GONE; swipe.visibility = View.VISIBLE }
+        if (suggestList.visibility == View.VISIBLE) { suggestList.visibility = View.GONE; webArea.visibility = View.VISIBLE }
     }
 
     // ============================== Bookmarks / history / downloads ==============================
@@ -1043,6 +1237,10 @@ class MainActivity : AppCompatActivity() {
     private fun showBookmarks() = showPage { BookmarksPage(Ui(this, pal), store, pageHost) }
     private fun showHistory() = showPage { HistoryPage(Ui(this, pal), store, pageHost) }
     private fun showDownloads() = showPage { DownloadsPage(Ui(this, pal), store, pageHost) }
+    private fun showAdblockDashboard() = showPage {
+        val site = cur?.url?.takeIf { it.startsWith("http") }?.let { hostName(it).removePrefix("www.") }
+        AdBlockPage(Ui(this, pal), store, pageHost, site, { cur?.web?.reload() }, adblockRoute(), { manual, force -> updateAdblock(manual, force) })
+    }
 
     private fun openDownload(e: Entry) {
         try {
@@ -1076,6 +1274,7 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
             },
+            install = { installShortcut() },
             find = { findBar.visibility = View.VISIBLE; findInput.requestFocus() },
             home = { go(store.home) },
             settings = { showSettings() },
@@ -1083,6 +1282,10 @@ class MainActivity : AppCompatActivity() {
             setWebRtc = { on ->
                 store.webrtcGuard = on; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload()
                 toast(getString(if (on) R.string.webrtc_on else R.string.webrtc_off))
+            },
+            setBgPlay = { on ->
+                store.bgPlay = on; BgPlay.enabled = on; tabs.forEach { t -> applyWeb(t.web); installBgPlay(t) }; if (!on) BgPlay.stop(this); cur?.web?.reload()
+                toast(getString(if (on) R.string.bgplay_on else R.string.bgplay_off))
             },
             toggleVpn = { toggleVpn() },
             cthulhuToggle = { on ->
@@ -1099,6 +1302,19 @@ class MainActivity : AppCompatActivity() {
             crashLogs = { showCrashLogs() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
+            defaultBrowser = { setDefaultBrowser() },
+            adblockToggle = { on ->
+                store.adblock = on; cur?.web?.reload()
+                if (on && AdBlock.updateDue()) updateAdblock(false)
+            },
+            adblockUpdate = { updateAdblock(true) },
+            adblockDashboard = { showAdblockDashboard() },
+            adblockSub = when (AdBlock.state) {
+                1 -> getString(R.string.adblock_loading)
+                2, 3 -> getString(R.string.adblock_sub, AdBlock.blocked.get(), AdBlock.filters, AdBlock.cosmeticFilters, AdBlock.scriptletFilters)
+                4 -> getString(R.string.adblock_failed)
+                else -> getString(R.string.adblock_no_lists)
+            },
             profiles = { showProfiles() },
             profileName = profileName(store.profileId),
             vpnActive = { Engine.vpnActive() },
@@ -1169,69 +1385,183 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    // ============================== uBlock Origin (AdBlock) ==============================
+    /**
+     * WebView doesn't tell shouldInterceptRequest what kind of resource it is loading, so guess it the way uBO names
+     * the types: Sec-Fetch-Dest when present, else Accept header and file extension. Unknown ones are "other".
+     */
+    private val reImg = Regex("\\.(png|jpe?g|gif|webp|avif|svg|ico|bmp)$")
+    private val reFont = Regex("\\.(woff2?|ttf|otf|eot)$")
+    private val reMedia = Regex("\\.(mp4|webm|m4v|mp3|ogg|m3u8|m4s|aac)$")
+    private fun requestType(r: WebResourceRequest): String {
+        val h = r.requestHeaders
+        when (h["Sec-Fetch-Dest"]?.lowercase()) {
+            "script", "worker", "sharedworker", "serviceworker" -> return "script"
+            "style" -> return "stylesheet"
+            "image" -> return "image"
+            "font" -> return "font"
+            "iframe", "frame" -> return "sub_frame"
+            "audio", "video", "track" -> return "media"
+            "object", "embed" -> return "object"
+        }
+        val accept = h["Accept"] ?: ""
+        val path = r.url.path?.lowercase() ?: ""
+        return when {
+            accept.contains("text/html") -> "sub_frame"
+            accept.startsWith("text/css") || path.endsWith(".css") -> "stylesheet"
+            path.endsWith(".js") || path.endsWith(".mjs") -> "script"
+            reImg.containsMatchIn(path) || accept.startsWith("image/") -> "image"
+            reFont.containsMatchIn(path) -> "font"
+            reMedia.containsMatchIn(path) -> "media"
+            else -> "other"
+        }
+    }
+
+    /** Opens a connection for downloading filter lists through the same proxy/engine the pages use. */
+    private fun adblockConn(u: String): HttpURLConnection {
+        val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
+        if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
+        conn.connectTimeout = 15000; conn.readTimeout = 30000
+        return conn
+    }
+
+    /** Where list downloads go, for the dashboard. They always follow the profile's connection. */
+    private fun adblockRoute() = when (store.mode) {
+        Store.MODE_DIRECT -> getString(R.string.ubo_route_direct)
+        Store.MODE_HTTP, Store.MODE_SOCKS -> getString(R.string.ubo_route_proxy, Store.MODE_NAMES[store.mode], "${store.proxyHost}:${store.proxyPort}")
+        else -> getString(R.string.ubo_route_engine, store.workerHost)
+    }
+
+    private fun updateAdblock(manual: Boolean, force: Boolean = false) {
+        if (SecondWindow.active) { if (manual) toast(getString(R.string.w2_main_only)); return } // one writer for the list files
+        // fail closed: never fetch before the proxy or engine is up
+        if (!ready) { if (manual) toast(getString(R.string.ubo_not_ready)); return }
+        if (manual) toast(getString(R.string.adblock_updating))
+        AdBlock.update({ u -> adblockConn(u) }, force) { ok, got, total ->
+            if (manual) runOnUiThread {
+                toast(if (ok) getString(R.string.ubo_downloaded, got, total, AdBlock.filters) else getString(R.string.adblock_update_failed))
+            }
+        }
+    }
+
     // ============================== User profiles ==============================
     private fun profileName(id: String) =
         if (id == Store.MAIN) getString(R.string.profile_main) else Store.profiles(this).firstOrNull { it.id == id }?.name ?: getString(R.string.profile_main)
 
-    private fun askName(title: Int, initial: String, ok: (String) -> Unit) {
-        val input = EditText(this).apply { setText(initial); setSingleLine(); setSelection(text.length) }
-        val holder = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
-        MaterialAlertDialogBuilder(this).setTitle(getString(title)).setView(holder)
-            .setPositiveButton(getString(R.string.save)) { _, _ -> ok(input.text.toString().trim()) }
-            .setNegativeButton(getString(R.string.cancel), null).show()
+    private var pickerOpen = false
+    private val pickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        pickerOpen = false
+        val id = r.data?.getStringExtra(ProfilePickerActivity.EXTRA_ID)
+        if (r.resultCode == RESULT_OK && id != null) profileChosen(id) else openLink()
     }
 
-    /** List of profiles (the current one is marked); tap one for switch / rename / delete. */
+    private fun locked() = !ProfileLock.isOpen(this, store.profileId)
+
     private fun showProfiles() {
-        val list = listOf(UserProfile(Store.MAIN, getString(R.string.profile_main))) + Store.profiles(this)
-        val names = list.map { (if (it.id == store.profileId) "● " else "○ ") + it.name }.toTypedArray<CharSequence>()
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.profiles_title))
-            .setItems(names) { _, i -> profileActions(list[i]) }
-            .setPositiveButton(getString(R.string.profile_new)) { _, _ -> newProfile() }
-            .setNegativeButton(getString(R.string.close), null).show()
-    }
-
-    private fun newProfile() {
-        if (!isolatedSupported()) { toast(getString(R.string.isolated_unsupported)); return }
-        askName(R.string.profile_new, "") { n ->
-            if (Store.addProfile(this, n) == null) toast(getString(R.string.profile_name_invalid)) else { toast(getString(R.string.profile_created)); showProfiles() }
+        if (SecondWindow.active) {
+            // profiles are managed by the first window
+            if (locked()) askUnlock()
+            else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_SHOW_PROFILES, true))
+            return
         }
+        if (pickerOpen) return
+        pickerOpen = true
+        pickerLauncher.launch(Intent(this, ProfilePickerActivity::class.java))
     }
 
-    private fun profileActions(p: UserProfile) {
-        val acts = mutableListOf<Pair<String, () -> Unit>>()
-        if (p.id != store.profileId) acts += getString(R.string.profile_switch) to { switchProfile(p) }
-        if (p.id != Store.MAIN) {
-            acts += getString(R.string.profile_rename) to {
-                askName(R.string.profile_rename, p.name) { n -> if (!Store.renameProfile(this, p.id, n)) toast(getString(R.string.profile_name_invalid)) else showProfiles() }
+    /** Choosing another profile restarts the Activity: tabs, proxy/engine and settings all come back up for it. */
+    private fun profileChosen(id: String) {
+        if (Store.windowOf(this, id) == 2) { SecondWindow.open(this, id, ProfileLock.hasPassword(this, id)); return }
+        if (id != store.profileId) {
+            if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
+            Store.setActive(this, id)
+            // a link that is still waiting goes along to the new profile
+            val link = linkUrl
+            setIntent(if (link == null) Intent(this, MainActivity::class.java)
+                else Intent(Intent.ACTION_VIEW, Uri.parse(link), this, MainActivity::class.java))
+            recreate()
+            return
+        }
+        profileChosenHere()
+    }
+
+    /** The second window's own lock screen. */
+    private fun askUnlock() {
+        if (pickerOpen) return
+        pickerOpen = true
+        val input = EditText(this).apply {
+            hint = getString(R.string.picker_password); setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val holder = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        val d = MaterialAlertDialogBuilder(this).setTitle(profileName(store.profileId)).setView(holder).setCancelable(false)
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel) { _, _ -> pickerOpen = false; moveTaskToBack(true) }.show()
+        d.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (ProfileLock.check(this, store.profileId, input.text.toString())) {
+                d.dismiss(); pickerOpen = false
+                ProfileLock.opened(store.profileId); profileChosenHere()
+            } else {
+                val wait = ProfileLock.waitSeconds(this, store.profileId)
+                input.text.clear()
+                input.error = if (wait > 0) getString(R.string.picker_wait, wait) else getString(R.string.picker_wrong)
             }
-            acts += getString(R.string.delete) to { deleteProfile(p) }
         }
-        MaterialAlertDialogBuilder(this).setTitle(p.name)
-            .setItems(acts.map<Pair<String, () -> Unit>, CharSequence> { it.first }.toTypedArray()) { _, i -> acts[i].second() }
-            .show()
     }
 
-    /** Switching restarts the Activity: tabs, proxy/engine and settings all come back up for the new profile. */
-    private fun switchProfile(p: UserProfile) {
-        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_switch_msg, p.name))
-            .setPositiveButton(getString(R.string.profile_switch)) { _, _ ->
-                if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
-                Store.setActive(this, p.id)
-                setIntent(Intent(this, MainActivity::class.java))
-                recreate()
-            }.setNegativeButton(getString(R.string.cancel), null).show()
+    /** The current profile has just been unlocked. */
+    private fun profileChosenHere() {
+        rootFrame.visibility = View.VISIBLE
+        secureWindow()
+        if (ready) restoreSession()
+        openLink()
     }
 
-    private fun deleteProfile(p: UserProfile) {
-        if (p.id == store.profileId) { toast(getString(R.string.profile_delete_active)); return }
-        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_delete_msg, p.name))
-            .setPositiveButton(getString(R.string.delete)) { _, _ ->
-                Store.removeProfile(this, p.id)
-                // Cookies/cache live in a WebView profile; if WebView still holds it, the sweep at next start removes it
-                try { ProfileStore.getInstance().deleteProfile(Store.webProfileName(p.id)) } catch (e: Throwable) { }
-                showProfiles()
-            }.setNegativeButton(getString(R.string.cancel), null).show()
+    // ---- session: the tabs of a profile come back when it is opened again ----
+    private var sessionRestored = false
+
+    private fun restoreSession() {
+        if (sessionRestored || locked() || webApp) return // a web app never touches the browser's tabs
+        val (urls, at) = store.session
+        if (urls.isNotEmpty()) {
+            val blank = tabs.singleOrNull()?.takeIf { it.ntp }
+            val restored = urls.map { newTab(it.ifEmpty { null }) }
+            blank?.let { closeTab(it) }
+            select(restored[at.coerceIn(0, restored.lastIndex)])
+        }
+        sessionRestored = true
+    }
+
+    /** Isolated tabs are never saved. Nothing is written before the old session has been restored. */
+    private fun saveSession() {
+        if (!sessionRestored || (!store.isMain && Store.profiles(this).none { it.id == store.profileId })) return
+        val normal = tabs.filter { it.profile == null }
+        store.session = normal.map { if (it.url.startsWith("http")) it.url else "" } to normal.indexOf(cur).coerceAtLeast(0)
+    }
+
+    /** No screenshots or recents preview of a password protected profile. */
+    private fun secureWindow() {
+        if (ProfileLock.hasPassword(this, store.profileId)) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BgPlay.onCommand = { c, arg -> runOnUiThread { (bgTab ?: cur)?.web?.evaluateJavascript("window.__mbBgPlayCmd&&__mbBgPlayCmd('$c',$arg)", null) } }
+        BgPlay.loadArt = { u -> loadArtwork(u) }
+        ProfileLock.back()
+        secureWindow()
+        rootFrame.visibility = if (locked()) View.INVISIBLE else View.VISIBLE
+        val atStartup = !SecondWindow.active && !webApp && !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
+        val asked = intent?.getBooleanExtra(EXTRA_SHOW_PROFILES, false) == true
+        intent?.removeExtra(EXTRA_SHOW_PROFILES)
+        if (locked() || atStartup || asked) showProfiles() else openLink()
+    }
+
+    override fun onStop() {
+        saveSession()
+        if (!pickerOpen && !isChangingConfigurations) ProfileLock.left()
+        super.onStop()
     }
 
     private fun showSettings() {
@@ -1444,6 +1774,7 @@ class MainActivity : AppCompatActivity() {
     // ============================== VPN Mode (Magic V2Ray) ==============================
     /** Menu -> VPN Mode: opens the SOCKS5 inbound (Blind mode) and asks Magic V2Ray to route the whole device through it. */
     private fun toggleVpn() {
+        if (SecondWindow.active) { toast(getString(R.string.w2_no_vpn)); return }
         if (Engine.vpnActive()) { stopVpn(true); toast(getString(R.string.vpn_off)); return }
         if (store.mode != 1) { toast(getString(R.string.vpn_needs_blind)); return }  // Compat, Direct, HTTP and SOCKS5 can't
         if (!ready) { toast(getString(R.string.vpn_engine_not_ready)); return }
@@ -1513,17 +1844,15 @@ class MainActivity : AppCompatActivity() {
         ProxyController.getInstance().setProxyOverride(b.build(), androidx.core.content.ContextCompat.getMainExecutor(this)) { finish() }
     }
 
-    private var startupUrlHandled = false
-
     /** Called once the proxy override is in place (fail-closed): only now may a tab touch the network. */
     private fun onProxyReady() {
-        val u = intent?.dataString
+        if (store.adblock && AdBlock.updateDue()) updateAdblock(false)
+        restoreSession()
         when {
-            tabs.isEmpty() -> newTab(u)
-            u != null && !startupUrlHandled -> cur?.web?.loadUrl(u)
+            tabs.isEmpty() -> newTab(null)
             cur?.ntp != true -> cur?.web?.reload()
         }
-        startupUrlHandled = true
+        openLink()
     }
 
     private fun startEngine(reuse: Boolean = false) {
@@ -1537,7 +1866,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 // VPN Mode keeps the engine running while the Activity is gone: attach to it instead of restarting it
                 val existing = if (reuse) Engine.proxyPort().toInt() else 0
-                val port = if (existing != 0) existing else Engine.start(filesDir.absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
+                val port = if (existing != 0) existing else Engine.start((if (SecondWindow.active) java.io.File(filesDir, SecondWindow.SUFFIX).apply { mkdirs() } else filesDir).absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
                 // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Cloudflare-hosted sites
                 caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for Cloudflare-hosted sites (served directly)
                 proxyPort = port
@@ -1560,8 +1889,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showError(m: String) {
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.blocked_title)).setMessage(m)
-            .setPositiveButton(getString(R.string.retry)) { _, _ -> startEngine() }.show()
+        connect.failed(m) // over the web area, with Retry and the connection settings (fail-closed: no page loads)
+    }
+
+    /** One line for the connecting screen: what the browser connects through. */
+    private fun connectHow(): String = when (store.mode) {
+        Store.MODE_DIRECT -> getString(R.string.connect_via_direct)
+        Store.MODE_HTTP, Store.MODE_SOCKS -> getString(R.string.connect_via_proxy, store.proxyHost.trim() + ":" + store.proxyPort)
+        else -> getString(R.string.connect_via_worker, store.workerHost)
     }
 
     // ============================== Trust local CA ==============================
@@ -1627,10 +1962,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Accepts the system's CAs and our local one. Both are needed: Compat mode (and Cloudflare sites in Blind mode)
+     * present certificates of the local CA, other sites in Blind mode present their real certificate end to end.
+     */
     private fun trustOurCa(): javax.net.ssl.SSLSocketFactory {
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null); setCertificateEntry("vnpt", caCert) }
-        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
-        return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }.socketFactory
+        fun managerFor(ks: KeyStore?) = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            .apply { init(ks) }.trustManagers.filterIsInstance<javax.net.ssl.X509TrustManager>().first()
+        val system = managerFor(null)
+        val ours = managerFor(KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null); setCertificateEntry("vnpt", caCert) })
+        val both = object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = system.checkClientTrusted(chain, authType)
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                try { system.checkServerTrusted(chain, authType) }
+                catch (e: java.security.cert.CertificateException) { ours.checkServerTrusted(chain, authType) }
+            }
+            override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers + ours.acceptedIssuers
+        }
+        return SSLContext.getInstance("TLS").apply { init(null, arrayOf<javax.net.ssl.TrustManager>(both), null) }.socketFactory
     }
 
     // ============================== Lifecycle ==============================
@@ -1638,8 +1987,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (SecondWindow.active) { SecondWindow.accept(intent); return }
+        if (intent.getBooleanExtra(EXTRA_SHOW_PROFILES, false)) { setIntent(intent); return }
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
-        intent.dataString?.let { go(it) }
+        if (webApp) return // the shortcut was tapped again: just come back to where the app was
+        takeLink(intent) // opened by onResume, after the profile lock has been checked
     }
 
     private fun handleBack(cb: OnBackPressedCallback) {
@@ -1656,11 +2008,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        alive = false
+        live = false; instances.remove(this)
+        if (!alive) { BgPlay.onCommand = null; BgPlay.loadArt = null; BgPlay.stop(this); AdBlock.onContentScript = null }
         tabs.forEach { it.web.destroy() }
         tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start
         tabs.clear()
-        if (!Engine.vpnActive()) Engine.stop() // VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
+        if (!Engine.vpnActive() && !alive) Engine.stop() // other windows still use it; VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
         super.onDestroy()
     }
 }

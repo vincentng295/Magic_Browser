@@ -1,0 +1,219 @@
+(function () {
+const bridge = self[$BRIDGE$];
+if ( !bridge ) { return; }
+const hostname = location.hostname;
+if ( !hostname || !/^https?:$/.test(location.protocol) ) { return; }
+let topOrigin = location.origin;
+try {
+    const o = location.ancestorOrigins;
+    if ( o && o.length ) { topOrigin = o[o.length - 1]; }
+} catch (e) { }
+
+let page;
+try { page = JSON.parse(bridge.page(location.href, topOrigin)); } catch (e) { return; }
+if ( !page ) { return; }
+
+// Cosmetic filters: constructable stylesheets are not subject to the page's style-src CSP
+const addCSS = css => {
+    if ( !css ) { return; }
+    try {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        document.adoptedStyleSheets = [ ...document.adoptedStyleSheets, sheet ];
+    } catch (e) { }
+};
+addCSS(page.css);
+
+// Scriptlets. The library (uBO's own scriptlet framework with the scriptlets the filter lists use) is only
+// run when this page needs it, and the calls come from the app as data: no eval, so page CSP can't block it.
+if ( page.sc && page.sc.length ) {
+    (() => {
+/*$LIBRARY$*/
+        if ( typeof $scriptletSecret$ === 'undefined' ) { return; }
+        const g = self[$scriptletSecret$];
+        if ( !g ) { return; }
+        delete self[$scriptletSecret$];
+        const refs = g.functionRefs;
+        for ( const call of page.sc ) {
+            try { refs[call[0]](...call.slice(1)); } catch (e) { }
+        }
+    })();
+}
+
+
+// Procedural cosmetic filters (:has-text(), :upward(), :xpath(), :remove()...): uBO's own task classes, driven here
+if ( page.pf && page.pf.length ) {
+    (() => {
+/*$PROCEDURAL$*/
+        let schedule = () => { };
+        const triggerDOMChange = () => schedule();   // used by the :watch-attr() task
+        const rand = () => 'u' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+        const hideStyle = 'display:none!important;';
+        const master = rand();
+        const styleTokens = new Map();
+        const tokenFor = style => {
+            let t = styleTokens.get(style);
+            if ( t === undefined ) {
+                t = rand();
+                styleTokens.set(style, t);
+                addCSS(`[${master}][${t}]\n{${style}}`);
+            }
+            return t;
+        };
+        const pselectors = [];
+        for ( const json of page.pf ) {
+            try {
+                const ps = new PSelectorRoot(JSON.parse(json));
+                if ( ps.action === undefined ) { tokenFor(hideStyle); }
+                else if ( ps.action[0] === 'style' ) { tokenFor(ps.action[1]); }
+                pselectors.push(ps);
+            } catch (e) { }
+        }
+        if ( pselectors.length === 0 ) { return; }
+        let styled = new Set();
+        const processNodes = (nodes, action) => {
+            const op = action && action[0] || '';
+            const arg = op !== '' ? action[1] : '';
+            switch ( op ) {
+            case '':
+            case 'style': {
+                const t = tokenFor(arg === '' ? hideStyle : arg);
+                for ( const node of nodes ) {
+                    node.setAttribute(master, '');
+                    node.setAttribute(t, '');
+                    styled.add(node);
+                }
+                break;
+            }
+            case 'remove':
+                for ( const node of nodes ) { node.remove(); node.textContent = ''; }
+                break;
+            case 'remove-attr': {
+                const re = regexFromString(arg, true);
+                for ( const node of nodes ) {
+                    for ( const name of node.getAttributeNames() ) {
+                        if ( re.test(name) ) { node.removeAttribute(name); }
+                    }
+                }
+                break;
+            }
+            case 'remove-class': {
+                const re = regexFromString(arg, true);
+                for ( const node of nodes ) {
+                    for ( const name of Array.from(node.classList) ) {
+                        if ( re.test(name) ) { node.classList.remove(name); }
+                    }
+                }
+                break;
+            }
+            }
+        };
+        const commitNow = () => {
+            const toUnstyle = styled;
+            styled = new Set();
+            let t0 = Date.now();
+            for ( const ps of pselectors ) {
+                // Each selector gets a small time budget so a slow one can't freeze the page (as in uBO)
+                const allowance = Math.floor((t0 - ps.lastAllowanceTime) / 2000);
+                if ( allowance >= 1 ) {
+                    ps.budget = Math.min(200, ps.budget + allowance * 50);
+                    ps.lastAllowanceTime = t0;
+                }
+                if ( ps.budget <= 0 ) { continue; }
+                const nodes = ps.exec();
+                const t1 = Date.now();
+                ps.budget += t0 - t1;
+                if ( ps.budget < -500 ) { ps.budget = -0x7FFFFFFF; }
+                t0 = t1;
+                if ( nodes.length !== 0 ) { processNodes(nodes, ps.action); }
+            }
+            for ( const node of toUnstyle ) {
+                if ( !styled.has(node) ) { node.removeAttribute(master); }
+            }
+        };
+        let queued = false;
+        schedule = () => {
+            if ( queued ) { return; }
+            queued = true;
+            setTimeout(() => { queued = false; commitNow(); }, 60);
+        };
+        const start = () => {
+            schedule();
+            new MutationObserver(records => {
+                for ( const r of records ) {
+                    if ( r.addedNodes.length !== 0 || r.removedNodes.length !== 0 ) { schedule(); break; }
+                }
+            }).observe(document, { childList: true, subtree: true });
+        };
+        if ( document.readyState === 'loading' ) {
+            document.addEventListener('DOMContentLoaded', start, { once: true });
+        } else {
+            start();
+        }
+    })();
+}
+
+// Generic cosmetic filters are keyed by class/id: tell the app which ones the page has (hashes mirror uBO's)
+if ( page.sv ) {
+    const hashFromStr = (type, s) => {
+        const len = s.length;
+        const step = len + 7 >>> 3;
+        let hash = (type << 5) + type ^ len;
+        for ( let i = 0; i < len; i += step ) {
+            hash = (hash << 5) + hash ^ s.charCodeAt(i);
+        }
+        return hash & 0xFFFFFF;
+    };
+    const exceptions = JSON.stringify(page.ex || []);
+    const seen = new Set();
+    const pending = new Set();
+    const collect = root => {
+        const hashes = [];
+        const visit = el => {
+            if ( el.nodeType !== 1 ) { return; }
+            const id = el.id;
+            if ( typeof id === 'string' && id !== '' && !seen.has('#' + id) ) {
+                seen.add('#' + id); hashes.push(hashFromStr(0x23, id));
+            }
+            const cl = el.classList;
+            for ( let i = 0; cl && i < cl.length; i++ ) {
+                const c = cl[i];
+                if ( seen.has('.' + c) ) { continue; }
+                seen.add('.' + c); hashes.push(hashFromStr(0x2E, c));
+            }
+        };
+        visit(root);
+        if ( root.querySelectorAll ) {
+            for ( const el of root.querySelectorAll('[id],[class]') ) { visit(el); }
+        }
+        return hashes;
+    };
+    const send = hashes => {
+        if ( hashes.length === 0 ) { return; }
+        try { addCSS(bridge.generic(hostname, JSON.stringify(hashes), exceptions)); } catch (e) { }
+    };
+    let timer = 0;
+    const flush = () => {
+        timer = 0;
+        const all = [];
+        for ( const node of pending ) { all.push(...collect(node)); }
+        pending.clear();
+        send(all);
+    };
+    const start = () => {
+        pending.add(document.documentElement);
+        flush();
+        new MutationObserver(records => {
+            for ( const r of records ) {
+                for ( const n of r.addedNodes ) { if ( n.nodeType === 1 ) { pending.add(n); } }
+            }
+            if ( pending.size !== 0 && timer === 0 ) { timer = setTimeout(flush, 400); }
+        }).observe(document, { childList: true, subtree: true });
+    };
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else {
+        start();
+    }
+}
+})();

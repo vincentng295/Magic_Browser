@@ -15,11 +15,14 @@ import com.google.android.material.materialswitch.MaterialSwitch
 /** What the sheet can trigger. Kept as lambdas so the sheet knows nothing about MainActivity. */
 class MenuActions(
     val newTab: () -> Unit, val newIsolatedTab: () -> Unit, val bookmarks: () -> Unit, val history: () -> Unit, val downloads: () -> Unit,
-    val share: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
-    val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val toggleVpn: () -> Unit,
+    val share: () -> Unit, val install: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
+    val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val setBgPlay: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
+    val defaultBrowser: () -> Unit,
     val profiles: () -> Unit, val profileName: String,
+    val adblockToggle: (Boolean) -> Unit, val adblockUpdate: () -> Unit, val adblockSub: String,
+    val adblockDashboard: () -> Unit,
     val vpnActive: () -> Boolean,
 )
 
@@ -50,12 +53,17 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
 
         root.addView(ui.divider(), LinearLayout.LayoutParams(-1, ui.dp(1)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })
 
+        root.addView(row(R.drawable.ic_install, ctx.getString(R.string.menu_install), a.install))
         root.addView(row(R.drawable.ic_person, ctx.getString(R.string.profile_current, a.profileName), a.profiles))
 
         root.addView(switchRow(R.drawable.ic_desktop, ctx.getString(R.string.menu_desktop), null, store.desktop,
             { on -> a.setDesktop(on) }))
         root.addView(switchRow(R.drawable.ic_shield, ctx.getString(R.string.menu_webrtc), null, store.webrtcGuard,
             { on -> a.setWebRtc(on) }))
+        root.addView(switchRow(R.drawable.ic_play_circle, ctx.getString(R.string.menu_bgplay), null, store.bgPlay,
+            { on -> a.setBgPlay(on) }))
+        root.addView(switchRow(R.drawable.ic_block, ctx.getString(R.string.menu_adblock), a.adblockSub, store.adblock,
+            { on -> a.adblockToggle(on) }, onRow = { dialog.dismiss(); a.adblockDashboard() }))
         root.addView(switchRow(R.drawable.ic_vpn_key, ctx.getString(R.string.menu_vpn), null, a.vpnActive(),
             { _ -> dialog.dismiss(); a.toggleVpn() }))
         root.addView(switchRow(R.drawable.ic_visibility_off, ctx.getString(R.string.menu_cthulhu_short),
@@ -69,8 +77,10 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         tools.addView(row(R.drawable.ic_delete, R.string.menu_clear_data, a.clearData))
         tools.addView(row(R.drawable.ic_file, R.string.menu_traffic_log, a.trafficLog))
         tools.addView(row(R.drawable.ic_file, R.string.menu_crash_logs, a.crashLogs))
+        tools.addView(row(R.drawable.ic_refresh, R.string.menu_adblock_update, a.adblockUpdate))
         tools.addView(row(R.drawable.ic_refresh, R.string.menu_conn_test, a.connTest))
         tools.addView(row(R.drawable.ic_info, R.string.menu_engine_info, a.engineInfo))
+        tools.addView(row(R.drawable.ic_check, R.string.menu_default_browser, a.defaultBrowser))
         val chevron = icon(R.drawable.ic_arrow_down, pal.onSurfaceVariant)
         val more = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = ui.dp(52)

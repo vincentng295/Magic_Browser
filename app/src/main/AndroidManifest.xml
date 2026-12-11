@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Background playback of videos/audio -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Android 11+ package visibility: lets us see and start Magic V2Ray -->
     <queries>
         <package android:name="com.huskydg.magicv2ray" />
@@ -37,10 +39,27 @@
                 <data android:scheme="https" />
                 <data android:scheme="http" />
             </intent-filter>
+            <!-- "Share" a link to the browser -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
+        <activity android:name=".Window2Activity" android:exported="false" android:process=":w2"
+            android:taskAffinity="com.huskydg.vnptbrowser.w2" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout" />
+        <!-- Web apps ("Install / Add to Home screen"): one task per site, full screen. Exported for launchers that
+             still use the INSTALL_SHORTCUT broadcast (Android 7); it only ever loads http(s) URLs. -->
+        <activity android:name=".WebAppActivity" android:exported="true" android:documentLaunchMode="intoExisting"
+            android:taskAffinity="" android:excludeFromRecents="false" android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout" />
+        <activity android:name=".ProfilePickerActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />
         <service android:name=".VpnModeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local SOCKS5 relay for the Magic V2Ray VPN session (VPN Mode)" />
         </service>
+        <service android:name=".BgPlayService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

@@ -99,7 +99,14 @@ jobs:
 
       # ---- APK ----
       - name: Build release APK
-        run: gradle :app:assembleRelease --no-daemon
+        run: |
+          # dependency downloads can hit HTTP 429 (rate limit): retry a few times with a pause
+          for i in 1 2 3; do
+            gradle :app:assembleRelease --no-daemon && exit 0
+            echo "Build failed (attempt $i), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
 
       - name: Cleanup secrets
         if: always()

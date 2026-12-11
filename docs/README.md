@@ -126,6 +126,10 @@ Not available yet: incognito tabs (multi-profile WebView may not apply the proxy
 
 The engine is built from `cthulhu/` into `app/src/main/assets/cthulhu.js` (CI does this automatically). For a local build: `cd cthulhu && npm install && npm run build:android`.
 
+## Ad blocker (uBlock Origin)
+
+Magic Browser runs uBlock Origin's own network filter engine (GPLv3, folder `ubo/`) inside QuickJS and checks every sub-request before it is sent, using uBO's default lists (uBlock filters, EasyList, EasyPrivacy, Peter Lowe's list). Lists download through the browser's own connection and refresh every 3 days or from the menu. Each profile has its own on/off switch. Besides blocking requests it applies uBO's cosmetic filters (hiding elements) and scriptlets (`+js(...)`, e.g. against YouTube ads and anti-adblock scripts) through a document-start script that needs no `eval`, so page CSP does not get in the way. Procedural cosmetic filters (`:has-text()`, `:upward()`, `:xpath()`, `:remove()`…), `$elemhide`/`$generichide` exceptions and ancestor/regex-scoped scriptlets are supported. Not included: HTML and response-header filters (WebView can't rewrite responses), `$redirect` (matching requests are blocked instead) and uBO's UI. Rebuild the engine bundle with `ubo/build.sh`.
+
 ## Profiles
 
 Menu → *Profile* lets you create several user profiles. Each has its own cookies, storage, cache, bookmarks, history, downloads and fingerprint seed. Settings are inherited from the main profile: until you change a setting inside a profile it keeps following the main one, and changing it there only affects that profile. The connection (mode, Worker, proxy) is one group: a profile either uses the main profile's connection (default) or its own, chosen with a switch in Settings. *Settings → Follow main profile settings* drops a profile's overrides. Switching profiles restarts the browser UI (open tabs are closed, VPN Mode is stopped) so the proxy/engine starts with the new profile's connection settings.
