@@ -912,6 +912,32 @@ open class MainActivity : AppCompatActivity() {
         } finally { conn.disconnect() }
     }
 
+    /** "Install / Add to Home screen": asks for the name, then pins a launcher shortcut with the site's icon. */
+    private fun installShortcut() {
+        val t = cur ?: return
+        val url = t.url
+        if (!url.startsWith("http")) { toast(getString(R.string.install_not_web)); return }
+        if (!WebShortcut.supported(this)) { toast(getString(R.string.install_unsupported)); return }
+        val host = Uri.parse(url).host ?: ""
+        val input = EditText(this).apply { setText(t.title.ifEmpty { host }); setSelectAllOnFocus(true); isSingleLine = true }
+        val box = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.menu_install).setView(box)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.install_add) { _, _ ->
+                val name = input.text.toString().trim().ifEmpty { host }
+                t.web.evaluateJavascript(WebShortcut.ICON_JS) { r ->
+                    val iconUrl = r?.trim('"')?.replace("\\/", "/") ?: ""
+                    val small = if (t.profile == null) Fav.get(this, host) else null
+                    Executors.newSingleThreadExecutor().execute {
+                        val big = if (iconUrl.startsWith("http")) try { loadArtwork(iconUrl) } catch (_: Throwable) { null } else null
+                        val bmp = WebShortcut.icon(big ?: small ?: t.web.favicon, name, host)
+                        runOnUiThread { if (!WebShortcut.pin(this, url, name, bmp)) toast(getString(R.string.install_unsupported)) }
+                    }
+                }
+            }.show()
+    }
+
     private var notifAsked = false
     /** Android 13+: the media notification needs the permission (playback works either way). Asked once per run. */
     private fun askNotifications() {
@@ -1191,6 +1217,7 @@ open class MainActivity : AppCompatActivity() {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), getString(R.string.menu_share)))
                 }
             },
+            install = { installShortcut() },
             find = { findBar.visibility = View.VISIBLE; findInput.requestFocus() },
             home = { go(store.home) },
             settings = { showSettings() },

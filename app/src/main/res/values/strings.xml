@@ -292,4 +292,8 @@
     <string name="bgplay_close">Close</string>
     <string name="bgplay_next">Next</string>
     <string name="bgplay_prev">Previous</string>
+    <string name="menu_install">Install / Add to Home screen</string>
+    <string name="install_add">Add</string>
+    <string name="install_not_web">Only web pages can be added to the Home screen</string>
+    <string name="install_unsupported">Your launcher can\'t add shortcuts</string>
 </resources>

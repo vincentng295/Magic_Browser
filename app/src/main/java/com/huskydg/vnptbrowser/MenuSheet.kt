@@ -15,7 +15,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 /** What the sheet can trigger. Kept as lambdas so the sheet knows nothing about MainActivity. */
 class MenuActions(
     val newTab: () -> Unit, val newIsolatedTab: () -> Unit, val bookmarks: () -> Unit, val history: () -> Unit, val downloads: () -> Unit,
-    val share: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
+    val share: () -> Unit, val install: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
     val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val setBgPlay: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
@@ -53,6 +53,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
 
         root.addView(ui.divider(), LinearLayout.LayoutParams(-1, ui.dp(1)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })
 
+        root.addView(row(R.drawable.ic_install, ctx.getString(R.string.menu_install), a.install))
         root.addView(row(R.drawable.ic_person, ctx.getString(R.string.profile_current, a.profileName), a.profiles))
 
         root.addView(switchRow(R.drawable.ic_desktop, ctx.getString(R.string.menu_desktop), null, store.desktop,

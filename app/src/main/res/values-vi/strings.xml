@@ -292,4 +292,8 @@
     <string name="bgplay_close">Đóng</string>
     <string name="bgplay_next">Tiếp</string>
     <string name="bgplay_prev">Trước</string>
+    <string name="menu_install">Cài đặt và tạo lối tắt</string>
+    <string name="install_add">Thêm</string>
+    <string name="install_not_web">Chỉ có thể thêm trang web vào màn hình chính</string>
+    <string name="install_unsupported">Trình khởi chạy không hỗ trợ tạo lối tắt</string>
 </resources>
