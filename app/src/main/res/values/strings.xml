@@ -239,4 +239,21 @@
     <string name="ubo_my_filters_count">%1$d filters</string>
     <string name="ubo_log">Recently blocked</string>
     <string name="ubo_log_empty">Nothing blocked yet</string>
+    <string name="picker_title">Who is browsing?</string>
+    <string name="picker_sub">Each profile has its own cookies, history, bookmarks and settings. Switching closes the open tabs.</string>
+    <string name="picker_add">Add</string>
+    <string name="picker_on_startup">Show on startup</string>
+    <string name="picker_more">Profile options</string>
+    <string name="picker_locked">Password protected</string>
+    <string name="picker_password">Password</string>
+    <string name="picker_password_again">Repeat password</string>
+    <string name="picker_set_password">Set password</string>
+    <string name="picker_change_password">Change password</string>
+    <string name="picker_remove_password">Remove password</string>
+    <string name="picker_forgot">Forgot it? The only option is to delete this profile and its data.</string>
+    <string name="picker_no_recovery">There is no way to recover this password. If you forget it, you can only delete the profile and its data.</string>
+    <string name="picker_wrong">Wrong password</string>
+    <string name="picker_wait">Too many attempts. Wait %1$d seconds</string>
+    <string name="picker_too_short">At least 4 characters</string>
+    <string name="picker_mismatch">Passwords do not match</string>
 </resources>

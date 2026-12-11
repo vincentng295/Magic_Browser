@@ -38,6 +38,8 @@
                 <data android:scheme="http" />
             </intent-filter>
         </activity>
+        <activity android:name=".ProfilePickerActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />
         <service android:name=".VpnModeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local SOCKS5 relay for the Magic V2Ray VPN session (VPN Mode)" />

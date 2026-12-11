@@ -239,4 +239,21 @@
     <string name="ubo_my_filters_count">%1$d bộ lọc</string>
     <string name="ubo_log">Đã chặn gần đây</string>
     <string name="ubo_log_empty">Chưa chặn gì</string>
+    <string name="picker_title">Ai đang duyệt web?</string>
+    <string name="picker_sub">Mỗi hồ sơ có cookie, lịch sử, dấu trang và cài đặt riêng. Chuyển hồ sơ sẽ đóng các tab đang mở.</string>
+    <string name="picker_add">Thêm</string>
+    <string name="picker_on_startup">Hiện khi khởi động</string>
+    <string name="picker_more">Tùy chọn hồ sơ</string>
+    <string name="picker_locked">Có mật khẩu</string>
+    <string name="picker_password">Mật khẩu</string>
+    <string name="picker_password_again">Nhập lại mật khẩu</string>
+    <string name="picker_set_password">Đặt mật khẩu</string>
+    <string name="picker_change_password">Đổi mật khẩu</string>
+    <string name="picker_remove_password">Gỡ mật khẩu</string>
+    <string name="picker_forgot">Quên mật khẩu? Chỉ còn cách xóa hồ sơ này cùng dữ liệu của nó.</string>
+    <string name="picker_no_recovery">Mật khẩu này không thể khôi phục. Nếu quên, bạn chỉ có thể xóa hồ sơ cùng dữ liệu của nó.</string>
+    <string name="picker_wrong">Sai mật khẩu</string>
+    <string name="picker_wait">Sai quá nhiều lần. Đợi %1$d giây</string>
+    <string name="picker_too_short">Ít nhất 4 ký tự</string>
+    <string name="picker_mismatch">Mật khẩu không khớp</string>
 </resources>

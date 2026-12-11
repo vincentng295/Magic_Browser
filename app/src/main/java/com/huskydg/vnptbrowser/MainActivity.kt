@@ -26,6 +26,7 @@ import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
@@ -1261,65 +1262,54 @@ class MainActivity : AppCompatActivity() {
     private fun profileName(id: String) =
         if (id == Store.MAIN) getString(R.string.profile_main) else Store.profiles(this).firstOrNull { it.id == id }?.name ?: getString(R.string.profile_main)
 
-    private fun askName(title: Int, initial: String, ok: (String) -> Unit) {
-        val input = EditText(this).apply { setText(initial); setSingleLine(); setSelection(text.length) }
-        val holder = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
-        MaterialAlertDialogBuilder(this).setTitle(getString(title)).setView(holder)
-            .setPositiveButton(getString(R.string.save)) { _, _ -> ok(input.text.toString().trim()) }
-            .setNegativeButton(getString(R.string.cancel), null).show()
+    private var pickerOpen = false
+    private var pendingUrl: String? = null // a link received while the profile was locked
+    private val pickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        pickerOpen = false
+        val id = r.data?.getStringExtra(ProfilePickerActivity.EXTRA_ID)
+        if (r.resultCode == RESULT_OK && id != null) profileChosen(id)
     }
 
-    /** List of profiles (the current one is marked); tap one for switch / rename / delete. */
+    private fun locked() = !ProfileLock.isOpen(this, store.profileId)
+
     private fun showProfiles() {
-        val list = listOf(UserProfile(Store.MAIN, getString(R.string.profile_main))) + Store.profiles(this)
-        val names = list.map { (if (it.id == store.profileId) "● " else "○ ") + it.name }.toTypedArray<CharSequence>()
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.profiles_title))
-            .setItems(names) { _, i -> profileActions(list[i]) }
-            .setPositiveButton(getString(R.string.profile_new)) { _, _ -> newProfile() }
-            .setNegativeButton(getString(R.string.close), null).show()
+        if (pickerOpen) return
+        pickerOpen = true
+        pickerLauncher.launch(Intent(this, ProfilePickerActivity::class.java))
     }
 
-    private fun newProfile() {
-        if (!isolatedSupported()) { toast(getString(R.string.isolated_unsupported)); return }
-        askName(R.string.profile_new, "") { n ->
-            if (Store.addProfile(this, n) == null) toast(getString(R.string.profile_name_invalid)) else { toast(getString(R.string.profile_created)); showProfiles() }
+    /** Choosing another profile restarts the Activity: tabs, proxy/engine and settings all come back up for it. */
+    private fun profileChosen(id: String) {
+        if (id != store.profileId) {
+            if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
+            Store.setActive(this, id)
+            if (pendingUrl == null) setIntent(Intent(this, MainActivity::class.java))
+            recreate()
+            return
         }
+        rootFrame.visibility = View.VISIBLE
+        secureWindow()
+        pendingUrl?.let { pendingUrl = null; go(it) }
     }
 
-    private fun profileActions(p: UserProfile) {
-        val acts = mutableListOf<Pair<String, () -> Unit>>()
-        if (p.id != store.profileId) acts += getString(R.string.profile_switch) to { switchProfile(p) }
-        if (p.id != Store.MAIN) {
-            acts += getString(R.string.profile_rename) to {
-                askName(R.string.profile_rename, p.name) { n -> if (!Store.renameProfile(this, p.id, n)) toast(getString(R.string.profile_name_invalid)) else showProfiles() }
-            }
-            acts += getString(R.string.delete) to { deleteProfile(p) }
-        }
-        MaterialAlertDialogBuilder(this).setTitle(p.name)
-            .setItems(acts.map<Pair<String, () -> Unit>, CharSequence> { it.first }.toTypedArray()) { _, i -> acts[i].second() }
-            .show()
+    /** No screenshots or recents preview of a password protected profile. */
+    private fun secureWindow() {
+        if (ProfileLock.hasPassword(this, store.profileId)) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    /** Switching restarts the Activity: tabs, proxy/engine and settings all come back up for the new profile. */
-    private fun switchProfile(p: UserProfile) {
-        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_switch_msg, p.name))
-            .setPositiveButton(getString(R.string.profile_switch)) { _, _ ->
-                if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
-                Store.setActive(this, p.id)
-                setIntent(Intent(this, MainActivity::class.java))
-                recreate()
-            }.setNegativeButton(getString(R.string.cancel), null).show()
+    override fun onResume() {
+        super.onResume()
+        ProfileLock.back()
+        secureWindow()
+        rootFrame.visibility = if (locked()) View.INVISIBLE else View.VISIBLE
+        val atStartup = !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
+        if (locked() || atStartup) showProfiles()
     }
 
-    private fun deleteProfile(p: UserProfile) {
-        if (p.id == store.profileId) { toast(getString(R.string.profile_delete_active)); return }
-        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_delete_msg, p.name))
-            .setPositiveButton(getString(R.string.delete)) { _, _ ->
-                Store.removeProfile(this, p.id)
-                // Cookies/cache live in a WebView profile; if WebView still holds it, the sweep at next start removes it
-                try { ProfileStore.getInstance().deleteProfile(Store.webProfileName(p.id)) } catch (e: Throwable) { }
-                showProfiles()
-            }.setNegativeButton(getString(R.string.cancel), null).show()
+    override fun onStop() {
+        if (!pickerOpen && !isChangingConfigurations) ProfileLock.left()
+        super.onStop()
     }
 
     private fun showSettings() {
@@ -1606,7 +1596,8 @@ class MainActivity : AppCompatActivity() {
     /** Called once the proxy override is in place (fail-closed): only now may a tab touch the network. */
     private fun onProxyReady() {
         if (store.adblock && AdBlock.updateDue()) updateAdblock(false)
-        val u = intent?.dataString
+        var u = intent?.dataString
+        if (locked() && u != null) { if (!startupUrlHandled) pendingUrl = u; u = null }
         when {
             tabs.isEmpty() -> newTab(u)
             u != null && !startupUrlHandled -> cur?.web?.loadUrl(u)
@@ -1728,7 +1719,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
-        intent.dataString?.let { go(it) }
+        intent.dataString?.let { if (locked()) { setIntent(intent); pendingUrl = it } else go(it) }
     }
 
     private fun handleBack(cb: OnBackPressedCallback) {
