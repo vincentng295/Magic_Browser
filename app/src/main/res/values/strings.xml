@@ -256,4 +256,11 @@
     <string name="picker_wait">Too many attempts. Wait %1$d seconds</string>
     <string name="picker_too_short">At least 4 characters</string>
     <string name="picker_mismatch">Passwords do not match</string>
+    <string name="w2_badge">Window 2</string>
+    <string name="w2_move_to">Run in window 2</string>
+    <string name="w2_move_back">Move back to window 1</string>
+    <string name="w2_move_msg">Move “%1$s”? It will be signed out of websites: cookies and site data do not move. Bookmarks, history, settings and tabs are kept.</string>
+    <string name="w2_unlock_first">Unlock the current profile first</string>
+    <string name="w2_no_vpn">VPN Mode works in window 1 only</string>
+    <string name="w2_main_only">Update filter lists from window 1</string>
 </resources>

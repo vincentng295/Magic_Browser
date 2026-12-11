@@ -23,6 +23,8 @@ object ProfileLock {
     var picked = false
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("profile_lock", Context.MODE_PRIVATE)
+    private fun tries(ctx: Context) =
+        ctx.getSharedPreferences(if (SecondWindow.active) "profile_tries_w2" else "profile_tries", Context.MODE_PRIVATE)
     fun showOnStartup(ctx: Context) = sp(ctx).getBoolean("on_startup", true)
     fun setShowOnStartup(ctx: Context, on: Boolean) { sp(ctx).edit().putBoolean("on_startup", on).apply() }
 
@@ -50,22 +52,24 @@ object ProfileLock {
 
     /** Removes the password and its failure counter (also used when the profile is deleted). */
     fun clear(ctx: Context, id: String) {
-        sp(ctx).edit().remove("salt_$id").remove("hash_$id").remove("fails_$id").remove("until_$id").apply()
+        sp(ctx).edit().remove("salt_$id").remove("hash_$id").apply()
+        tries(ctx).edit().remove("fails_$id").remove("until_$id").apply()
     }
 
     /** Seconds to wait before another attempt is allowed (after 5 wrong passwords in a row). */
     fun waitSeconds(ctx: Context, id: String) =
-        ((sp(ctx).getLong("until_$id", 0L) - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
+        ((tries(ctx).getLong("until_$id", 0L) - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
 
     fun check(ctx: Context, id: String, password: String): Boolean {
         val p = sp(ctx)
         if (waitSeconds(ctx, id) > 0) return false
         val salt = p.getString("salt_$id", null) ?: return false
         val ok = MessageDigest.isEqual(hash(password, dec(salt)), dec(p.getString("hash_$id", "")!!))
-        if (ok) p.edit().remove("fails_$id").remove("until_$id").apply()
+        val t = tries(ctx)
+        if (ok) t.edit().remove("fails_$id").remove("until_$id").apply()
         else {
-            val fails = p.getInt("fails_$id", 0) + 1
-            val e = p.edit().putInt("fails_$id", fails)
+            val fails = t.getInt("fails_$id", 0) + 1
+            val e = t.edit().putInt("fails_$id", fails)
             if (fails >= 5) e.putLong("until_$id", System.currentTimeMillis() + 30_000L * (fails - 4).coerceAtMost(20))
             e.apply()
         }

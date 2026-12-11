@@ -1,12 +1,19 @@
 package com.huskydg.vnptbrowser
 
 import android.app.Application
+import android.os.Build
+import android.webkit.WebView
 import com.google.android.material.color.DynamicColors
 import java.io.File
 
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Must run before anything touches WebView in this process
+        if (Build.VERSION.SDK_INT >= 28 && Application.getProcessName().endsWith(":" + SecondWindow.SUFFIX)) {
+            SecondWindow.active = true
+            WebView.setDataDirectorySuffix(SecondWindow.SUFFIX)
+        }
         // Material You / Monet: takes colors from the wallpaper (Android 12+); lower versions use the palette in themes.xml
         DynamicColors.applyToActivitiesIfAvailable(this)
         NetDns.init(this) // DNS servers of the real network, for the "Outbound domain"

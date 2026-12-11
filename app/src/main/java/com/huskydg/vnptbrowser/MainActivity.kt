@@ -105,7 +105,7 @@ class Dl(val name: String) {
     @Volatile var cancelled = false
 }
 
-class MainActivity : AppCompatActivity() {
+open class MainActivity : AppCompatActivity() {
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     // Mobile UA like regular Chrome: drop "; wv" and "Version/x.y" so Google doesn't treat it as an embedded WebView
@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val ACTION_STOP_VPN = "com.huskydg.vnptbrowser.action.STOP_VPN"
+        private const val EXTRA_SHOW_PROFILES = "show_profiles"
         @Volatile var alive = false // VpnModeService stops the engine itself when VPN Mode ends after the Activity is gone
     }
 
@@ -174,6 +175,7 @@ class MainActivity : AppCompatActivity() {
 
     // ============================== UI ==============================
     override fun onCreate(s: Bundle?) {
+        if (SecondWindow.active && SecondWindow.profileId == null) { super.onCreate(null); finish(); return } // its profile is gone
         store = Store(this)
         if (!store.isMain && !isolatedSupported()) { Store.setActive(this, Store.MAIN); store = Store(this) } // no WebView profiles: user profiles can't keep their data apart
         applyNightMode()
@@ -286,7 +288,7 @@ class MainActivity : AppCompatActivity() {
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
         startEngine(reuse = Engine.vpnActive())
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
-        if (!store.welcomed) showWelcome()
+        if (!store.welcomed && !SecondWindow.active) showWelcome()
     }
 
     /** First launch only: recommend self-hosting the Worker instead of the shared test one. */
@@ -767,7 +769,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val ps = ProfileStore.getInstance()
             val live = tabs.mapNotNull { it.profile }.toSet()
-            val keep = Store.profiles(this).map { Store.webProfileName(it.id) }.toSet() // deleted user profiles leave their WebView data behind
+            val keep = Store.profiles(this).filter { (it.window == 2) == SecondWindow.active }.map { Store.webProfileName(it.id) }.toSet() // deleted user profiles leave their WebView data behind
             for (n in ps.getAllProfileNames()) {
                 val stale = (n.startsWith(TMP_PREFIX) && n !in live) || (n.startsWith(Store.WEB_PREFIX) && n !in keep)
                 if (stale) try { ps.deleteProfile(n) } catch (e: Throwable) { }
@@ -1252,6 +1254,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateAdblock(manual: Boolean) {
+        if (SecondWindow.active) { if (manual) toast(getString(R.string.w2_main_only)); return } // one writer for the list files
         if (manual) toast(getString(R.string.adblock_updating))
         AdBlock.update({ u -> adblockConn(u) }) { ok ->
             if (manual) runOnUiThread { toast(if (ok) getString(R.string.adblock_updated, AdBlock.filters) else getString(R.string.adblock_update_failed)) }
@@ -1273,6 +1276,12 @@ class MainActivity : AppCompatActivity() {
     private fun locked() = !ProfileLock.isOpen(this, store.profileId)
 
     private fun showProfiles() {
+        if (SecondWindow.active) {
+            // profiles are managed by the first window
+            if (locked()) askUnlock()
+            else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_SHOW_PROFILES, true))
+            return
+        }
         if (pickerOpen) return
         pickerOpen = true
         pickerLauncher.launch(Intent(this, ProfilePickerActivity::class.java))
@@ -1280,6 +1289,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Choosing another profile restarts the Activity: tabs, proxy/engine and settings all come back up for it. */
     private fun profileChosen(id: String) {
+        if (Store.windowOf(this, id) == 2) { SecondWindow.open(this, id, ProfileLock.hasPassword(this, id)); return }
         if (id != store.profileId) {
             if (Engine.vpnActive()) stopVpn(true) // VPN Mode belongs to the engine of the profile that started it
             Store.setActive(this, id)
@@ -1287,9 +1297,61 @@ class MainActivity : AppCompatActivity() {
             recreate()
             return
         }
+        profileChosenHere()
+    }
+
+    /** The second window's own lock screen. */
+    private fun askUnlock() {
+        if (pickerOpen) return
+        pickerOpen = true
+        val input = EditText(this).apply {
+            hint = getString(R.string.picker_password); setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val holder = FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        val d = MaterialAlertDialogBuilder(this).setTitle(profileName(store.profileId)).setView(holder).setCancelable(false)
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel) { _, _ -> pickerOpen = false; moveTaskToBack(true) }.show()
+        d.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (ProfileLock.check(this, store.profileId, input.text.toString())) {
+                d.dismiss(); pickerOpen = false
+                ProfileLock.opened(store.profileId); profileChosenHere()
+            } else {
+                val wait = ProfileLock.waitSeconds(this, store.profileId)
+                input.text.clear()
+                input.error = if (wait > 0) getString(R.string.picker_wait, wait) else getString(R.string.picker_wrong)
+            }
+        }
+    }
+
+    /** The current profile has just been unlocked. */
+    private fun profileChosenHere() {
         rootFrame.visibility = View.VISIBLE
         secureWindow()
+        if (ready) restoreSession()
         pendingUrl?.let { pendingUrl = null; go(it) }
+    }
+
+    // ---- session: the tabs of a profile come back when it is opened again ----
+    private var sessionRestored = false
+
+    private fun restoreSession() {
+        if (sessionRestored || locked()) return
+        val (urls, at) = store.session
+        if (urls.isNotEmpty()) {
+            val blank = tabs.singleOrNull()?.takeIf { it.ntp }
+            val restored = urls.map { newTab(it.ifEmpty { null }) }
+            blank?.let { closeTab(it) }
+            select(restored[at.coerceIn(0, restored.lastIndex)])
+        }
+        sessionRestored = true
+    }
+
+    /** Isolated tabs are never saved. Nothing is written before the old session has been restored. */
+    private fun saveSession() {
+        if (!sessionRestored || (!store.isMain && Store.profiles(this).none { it.id == store.profileId })) return
+        val normal = tabs.filter { it.profile == null }
+        store.session = normal.map { if (it.url.startsWith("http")) it.url else "" } to normal.indexOf(cur).coerceAtLeast(0)
     }
 
     /** No screenshots or recents preview of a password protected profile. */
@@ -1303,11 +1365,14 @@ class MainActivity : AppCompatActivity() {
         ProfileLock.back()
         secureWindow()
         rootFrame.visibility = if (locked()) View.INVISIBLE else View.VISIBLE
-        val atStartup = !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
-        if (locked() || atStartup) showProfiles()
+        val atStartup = !SecondWindow.active && !ProfileLock.picked && ProfileLock.showOnStartup(this) && Store.profiles(this).isNotEmpty()
+        val asked = intent?.getBooleanExtra(EXTRA_SHOW_PROFILES, false) == true
+        intent?.removeExtra(EXTRA_SHOW_PROFILES)
+        if (locked() || atStartup || asked) showProfiles()
     }
 
     override fun onStop() {
+        saveSession()
         if (!pickerOpen && !isChangingConfigurations) ProfileLock.left()
         super.onStop()
     }
@@ -1522,6 +1587,7 @@ class MainActivity : AppCompatActivity() {
     // ============================== VPN Mode (Magic V2Ray) ==============================
     /** Menu -> VPN Mode: opens the SOCKS5 inbound (Blind mode) and asks Magic V2Ray to route the whole device through it. */
     private fun toggleVpn() {
+        if (SecondWindow.active) { toast(getString(R.string.w2_no_vpn)); return }
         if (Engine.vpnActive()) { stopVpn(true); toast(getString(R.string.vpn_off)); return }
         if (store.mode != 1) { toast(getString(R.string.vpn_needs_blind)); return }  // Compat, Direct, HTTP and SOCKS5 can't
         if (!ready) { toast(getString(R.string.vpn_engine_not_ready)); return }
@@ -1598,9 +1664,11 @@ class MainActivity : AppCompatActivity() {
         if (store.adblock && AdBlock.updateDue()) updateAdblock(false)
         var u = intent?.dataString
         if (locked() && u != null) { if (!startupUrlHandled) pendingUrl = u; u = null }
+        val firstTime = !sessionRestored
+        restoreSession()
         when {
             tabs.isEmpty() -> newTab(u)
-            u != null && !startupUrlHandled -> cur?.web?.loadUrl(u)
+            u != null && !startupUrlHandled -> if (firstTime && store.session.first.isNotEmpty()) newTab(u) else cur?.web?.loadUrl(u)
             cur?.ntp != true -> cur?.web?.reload()
         }
         startupUrlHandled = true
@@ -1617,7 +1685,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 // VPN Mode keeps the engine running while the Activity is gone: attach to it instead of restarting it
                 val existing = if (reuse) Engine.proxyPort().toInt() else 0
-                val port = if (existing != 0) existing else Engine.start(filesDir.absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
+                val port = if (existing != 0) existing else Engine.start((if (SecondWindow.active) java.io.File(filesDir, SecondWindow.SUFFIX).apply { mkdirs() } else filesDir).absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
                 // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Cloudflare-hosted sites
                 caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for Cloudflare-hosted sites (served directly)
                 proxyPort = port
@@ -1718,6 +1786,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (SecondWindow.active) { SecondWindow.accept(intent); return }
+        if (intent.getBooleanExtra(EXTRA_SHOW_PROFILES, false)) { setIntent(intent); return }
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
         intent.dataString?.let { if (locked()) { setIntent(intent); pendingUrl = it } else go(it) }
     }

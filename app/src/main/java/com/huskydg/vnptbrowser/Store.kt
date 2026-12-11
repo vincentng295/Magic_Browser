@@ -11,7 +11,8 @@ data class Entry(
 )
 
 /** A user profile besides the main one. [id] is stable (used for file/WebView names), [name] is what the user sees. */
-data class UserProfile(val id: String, val name: String)
+/** [window]: 1 = the normal window, 2 = the second window (own process). */
+data class UserProfile(val id: String, val name: String, val window: Int = 1)
 
 /**
  * Stores settings, bookmarks and history in the app's SharedPreferences.
@@ -183,18 +184,23 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         /** Profiles besides the main one. */
         fun profiles(ctx: Context): List<UserProfile> {
             val a = JSONArray(mainSp(ctx).getString("profiles", "[]"))
-            return List(a.length()) { val o = a.getJSONObject(it); UserProfile(o.getString("id"), o.getString("name")) }
+            return List(a.length()) { val o = a.getJSONObject(it); UserProfile(o.getString("id"), o.getString("name"), o.optInt("win", 1)) }
         }
         private fun saveProfiles(ctx: Context, l: List<UserProfile>) {
-            val a = JSONArray(); l.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)) }
+            val a = JSONArray(); l.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("win", it.window)) }
             mainSp(ctx).edit().putString("profiles", a.toString()).apply()
         }
         /** The profile the app starts in; falls back to the main one if it no longer exists. */
         fun activeId(ctx: Context): String {
+            if (SecondWindow.active) return SecondWindow.profileId ?: MAIN
             val id = mainSp(ctx).getString("active_profile", MAIN) ?: MAIN
-            return if (id == MAIN || profiles(ctx).any { it.id == id }) id else MAIN
+            return if (id == MAIN || profiles(ctx).any { it.id == id && it.window == 1 }) id else MAIN
         }
-        fun setActive(ctx: Context, id: String) { mainSp(ctx).edit().putString("active_profile", id).apply() }
+        fun setActive(ctx: Context, id: String) { if (!SecondWindow.active) mainSp(ctx).edit().putString("active_profile", id).apply() }
+        fun windowOf(ctx: Context, id: String) = profiles(ctx).firstOrNull { it.id == id }?.window ?: 1
+        fun setWindow(ctx: Context, id: String, window: Int) {
+            saveProfiles(ctx, profiles(ctx).map { if (it.id == id) it.copy(window = window) else it })
+        }
         /** @return the new profile, or null if the name is blank, too long or already used */
         fun addProfile(ctx: Context, name: String): UserProfile? {
             val n = name.trim(); val l = profiles(ctx)
@@ -213,6 +219,14 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
             ctx.deleteSharedPreferences(PROFILE_SP + id)
         }
     }
+
+    /** Open tabs of this profile ("" = New Tab page) and the selected one. Not inherited. */
+    var session: Pair<List<String>, Int>
+        get() {
+            val a = JSONArray(sp.getString("session", "[]"))
+            return List(a.length()) { a.getString(it) } to sp.getInt("session_at", 0)
+        }
+        set(v) { sp.edit().putString("session", JSONArray(v.first).toString()).putInt("session_at", v.second).commit() }
 
     fun bookmarks() = load("bookmarks")
     fun history() = load("history")

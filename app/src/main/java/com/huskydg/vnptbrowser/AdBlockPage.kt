@@ -73,6 +73,7 @@ class AdBlockPage(
                 }, onClick = {}) }
         }
 
+        if (!SecondWindow.active) { // lists and "My filters" are edited in the first window only
         out += { ui.section(ctx.getString(R.string.ubo_lists)) }
         val last = AdBlock.lastUpdate()
         if (last > 0) out += { ui.tv(ctx.getString(R.string.ubo_last_update,
@@ -89,6 +90,7 @@ class AdBlockPage(
         val mine = AdBlock.userFilters().lineSequence().count { it.isNotBlank() && !it.startsWith("!") }
         out += { ui.row(ui.glyphTile(R.drawable.ic_add), ctx.getString(R.string.ubo_my_filters),
             ctx.getString(R.string.ubo_my_filters_count, mine), null, onClick = { editFilters() }) }
+        }
 
         out += { ui.section(ctx.getString(R.string.ubo_log)) }
         val log = AdBlock.log()

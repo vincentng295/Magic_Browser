@@ -105,6 +105,8 @@ class ProfilePickerActivity : AppCompatActivity() {
             setImageResource(R.drawable.ic_lock); imageTintList = android.content.res.ColorStateList.valueOf(pal.onSurfaceVariant)
             contentDescription = getString(R.string.picker_locked)
         }, FrameLayout.LayoutParams(ui.dp(18), ui.dp(18), Gravity.TOP or Gravity.START).apply { setMargins(ui.dp(12), ui.dp(12), 0, 0) })
+        if (p.window == 2) addView(ui.tv(getString(R.string.w2_badge), 11f, pal.primary, bold = true),
+            FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = ui.dp(6) })
         if (p.id != Store.MAIN) addView(ui.iconBtn(R.drawable.ic_more_vert, getString(R.string.picker_more)) { actions(it, p) },
             FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.TOP or Gravity.END))
     }
@@ -118,8 +120,10 @@ class ProfilePickerActivity : AppCompatActivity() {
     }
 
     private fun select(p: UserProfile) {
+        val second = p.window == 2
+        if (second && !ProfileLock.isOpen(this, Store.activeId(this))) { toast(R.string.w2_unlock_first); return }
         val done = {
-            ProfileLock.opened(p.id)
+            if (second) ProfileLock.picked = true else ProfileLock.opened(p.id)
             setResult(RESULT_OK, Intent().putExtra(EXTRA_ID, p.id))
             finish()
         }
@@ -139,6 +143,7 @@ class ProfilePickerActivity : AppCompatActivity() {
         items += getString(R.string.profile_rename) to {
             val rename = {
                 askName(R.string.profile_rename, p.name) { n ->
+                    closeSecond(p)
                     if (!Store.renameProfile(this, p.id, n)) toast(R.string.profile_name_invalid) else render()
                 }
             }
@@ -146,19 +151,39 @@ class ProfilePickerActivity : AppCompatActivity() {
         }
         if (locked) {
             items += getString(R.string.picker_change_password) to { askPassword(p) { newPassword(p) } }
-            items += getString(R.string.picker_remove_password) to { askPassword(p) { ProfileLock.clear(this, p.id); render() } }
-        } else if (p.id == Store.activeId(this)) {
+            items += getString(R.string.picker_remove_password) to { askPassword(p) { closeSecond(p); ProfileLock.clear(this, p.id); render() } }
+        } else if (p.id == Store.activeId(this) || p.id == SecondWindow.lastOpened) {
             // only from inside the profile, so nobody can lock someone else's
             items += getString(R.string.picker_set_password) to { newPassword(p) }
         }
+        if (SecondWindow.supported && p.id != Store.activeId(this)) {
+            val to = if (p.window == 2) 1 else 2
+            items += getString(if (to == 2) R.string.w2_move_to else R.string.w2_move_back) to {
+                if (locked) askPassword(p) { move(p, to) } else move(p, to)
+            }
+        }
         items += getString(R.string.delete) to { delete(p) }
         ui.menu(anchor, items)
+    }
+
+    private fun closeSecond(p: UserProfile) { if (p.window == 2) SecondWindow.kill(this) }
+
+    /** Each window has its own WebView data directory, so cookies and site data don't follow the profile. */
+    private fun move(p: UserProfile, window: Int) {
+        MaterialAlertDialogBuilder(this).setMessage(getString(R.string.w2_move_msg, p.name))
+            .setPositiveButton(R.string.ok) { _, _ ->
+                SecondWindow.kill(this)
+                Store.setWindow(this, p.id, window)
+                if (window == 2) try { ProfileStore.getInstance().deleteProfile(Store.webProfileName(p.id)) } catch (e: Throwable) { }
+                render()
+            }.setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun delete(p: UserProfile) {
         MaterialAlertDialogBuilder(this).setMessage(getString(R.string.profile_delete_msg, p.name))
             .setPositiveButton(R.string.delete) { _, _ ->
                 val wasActive = p.id == Store.activeId(this)
+                closeSecond(p)
                 Store.removeProfile(this, p.id)
                 ProfileLock.clear(this, p.id)
                 // If WebView still holds the profile, the sweep at next start removes it
@@ -211,7 +236,11 @@ class ProfilePickerActivity : AppCompatActivity() {
             when {
                 v.length < 4 -> { a.error = getString(R.string.picker_too_short); false }
                 v != b.text.toString() -> { b.error = getString(R.string.picker_mismatch); false }
-                else -> { ProfileLock.setPassword(this, p.id, v); ProfileLock.opened(p.id); render(); true }
+                else -> {
+                    ProfileLock.setPassword(this, p.id, v)
+                    if (p.window == 2) SecondWindow.kill(this) else ProfileLock.opened(p.id)
+                    render(); true
+                }
             }
         }
     }

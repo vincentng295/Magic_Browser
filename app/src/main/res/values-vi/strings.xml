@@ -256,4 +256,11 @@
     <string name="picker_wait">Sai quá nhiều lần. Đợi %1$d giây</string>
     <string name="picker_too_short">Ít nhất 4 ký tự</string>
     <string name="picker_mismatch">Mật khẩu không khớp</string>
+    <string name="w2_badge">Cửa sổ 2</string>
+    <string name="w2_move_to">Chạy ở cửa sổ 2</string>
+    <string name="w2_move_back">Đưa về cửa sổ 1</string>
+    <string name="w2_move_msg">Chuyển “%1$s”? Hồ sơ sẽ bị đăng xuất khỏi các trang web: cookie và dữ liệu trang không đi theo. Dấu trang, lịch sử, cài đặt và tab được giữ.</string>
+    <string name="w2_unlock_first">Hãy mở khóa hồ sơ hiện tại trước</string>
+    <string name="w2_no_vpn">Chế độ VPN chỉ chạy ở cửa sổ 1</string>
+    <string name="w2_main_only">Hãy cập nhật danh sách lọc từ cửa sổ 1</string>
 </resources>
