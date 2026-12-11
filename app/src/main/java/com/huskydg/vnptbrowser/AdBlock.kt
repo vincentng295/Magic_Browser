@@ -56,6 +56,28 @@ object AdBlock {
 
     val ready get() = qjs != null && (state == 2 || state == 3)
 
+    class Hit(val url: String, val site: String, val type: String, val time: Long)
+    private val hits = ArrayDeque<Hit>()
+    /** The latest blocked requests, newest first. Kept in memory only. */
+    fun log(): List<Hit> = synchronized(hits) { hits.toList() }
+    fun clearLog() = synchronized(hits) { hits.clear() }
+
+    // ---- shared by every profile, like the lists themselves ----
+    private val prefs get() = app.getSharedPreferences("adblock", Context.MODE_PRIVATE)
+    private val userFile get() = File(dir, "user-filters")
+    fun listEnabled(id: String) = id !in prefs.getStringSet("disabled", emptySet())!!
+    fun setListEnabled(id: String, on: Boolean) {
+        val off = HashSet(prefs.getStringSet("disabled", emptySet())!!)
+        if (on) off.remove(id) else off.add(id)
+        prefs.edit().putStringSet("disabled", off).apply()
+        reload()
+    }
+    fun listDownloaded(id: String) = File(dir, "$id.txt").exists()
+    fun lastUpdate() = prefs.getLong("last_update", 0L)
+    fun userFilters(): String = if (userFile.exists()) userFile.readText() else ""
+    fun setUserFilters(text: String) { userFile.writeText(text); reload() }
+    private fun reload() { scope.launch { mutex.withLock { load() } } }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     @Volatile private var qjs: QuickJs? = null
@@ -95,8 +117,11 @@ object AdBlock {
                 dir.listFiles { f -> f.name.endsWith(".cmp") }?.forEach { it.delete() }
                 verFile.writeText(VERSION)
             }
+            js("globalThis.__c = {}; 0") // drop lists that have been switched off
             var any = false
             for (d in LISTS) {
+                if (rawFile(d).exists()) any = true
+                if (!listEnabled(d.id)) continue
                 val raw = rawFile(d); if (!raw.exists()) continue
                 val cmp = cmpFile(d)
                 if (cmp.exists() && cmp.lastModified() >= raw.lastModified()) {
@@ -105,6 +130,9 @@ object AdBlock {
                     val compiled = js("globalThis.__c[${q(d.id)}] = UBO.compile(${q(d.name)}, __readFile(${q(raw.absolutePath)}), ${d.id.startsWith("ublock-")})") as? String ?: continue
                     cmp.writeText(compiled)
                 }
+            }
+            if (userFilters().isNotBlank()) {
+                js("globalThis.__c['user'] = UBO.compile('My filters', __readFile(${q(userFile.absolutePath)}), false); 0")
                 any = true
             }
             if (any) {
@@ -122,7 +150,7 @@ object AdBlock {
     /** True when the lists were never fetched or are older than a few days. */
     fun updateDue(): Boolean {
         val last = app.getSharedPreferences("adblock", Context.MODE_PRIVATE).getLong("last_update", 0L)
-        return System.currentTimeMillis() - last > UPDATE_EVERY_MS || LISTS.any { !rawFile(it).exists() }
+        return System.currentTimeMillis() - last > UPDATE_EVERY_MS || LISTS.any { listEnabled(it.id) && !rawFile(it).exists() }
     }
 
     /**
@@ -137,7 +165,7 @@ object AdBlock {
                 var ok = false
                 try {
                     var changed = false
-                    for (d in LISTS) {
+                    for (d in LISTS.filter { listEnabled(it.id) }) {
                         val raw = rawFile(d)
                         try {
                             val c = connect(d.url)
@@ -164,12 +192,18 @@ object AdBlock {
     }
 
     /** @param type uBO request type: script, image, stylesheet, sub_frame, xmlhttprequest, font, media, other... */
-    fun shouldBlock(url: String, origin: String, type: String): Boolean {
+    fun shouldBlock(url: String, origin: String, type: String, record: Boolean = true): Boolean {
         val e = qjs ?: return false
         if (state != 2 && state != 3) return false
         return try {
             val r = runBlocking { e.evaluate<Any?>("UBO.match(${q(url)},${q(origin)},${q(type)})") }
-            if ((r as? Number)?.toInt() == 1) { blocked.incrementAndGet(); true } else false
+            if ((r as? Number)?.toInt() != 1) return false
+            blocked.incrementAndGet()
+            if (record) synchronized(hits) {
+                hits.addFirst(Hit(url, hostName(origin), type, System.currentTimeMillis()))
+                while (hits.size > 100) hits.removeLast()
+            }
+            true
         } catch (t: Throwable) { false }
     }
 
@@ -191,11 +225,11 @@ object AdBlock {
 }
 
 /** The object pages talk to (as `window[AdBlock.bridgeName]`) to get what the filters do on their site. */
-class AdBlockBridge(private val enabled: () -> Boolean) {
+class AdBlockBridge(private val enabled: (pageUrl: String) -> Boolean) {
     @android.webkit.JavascriptInterface
-    fun page(url: String, topOrigin: String): String = if (enabled()) AdBlock.pageData(url, topOrigin) else "{}"
+    fun page(url: String, topOrigin: String): String = if (enabled(topOrigin.takeIf { it.startsWith("http") } ?: url)) AdBlock.pageData(url, topOrigin) else "{}"
 
     @android.webkit.JavascriptInterface
     fun generic(hostname: String, hashesJson: String, exceptionsJson: String): String =
-        if (enabled()) AdBlock.genericCss(hostname, hashesJson, exceptionsJson) else ""
+        AdBlock.genericCss(hostname, hashesJson, exceptionsJson)
 }

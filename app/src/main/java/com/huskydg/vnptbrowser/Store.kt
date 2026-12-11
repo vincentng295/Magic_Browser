@@ -122,6 +122,14 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         get() = rd("adblock").getBoolean("adblock", true)
         set(v) = sp.edit().putBoolean("adblock", v).apply()
 
+    /** Sites where the blocker is switched off (a host also covers its subdomains). Inherited like other settings. */
+    var adWhitelist: Set<String>
+        get() = rd("adwhite").getString("adwhite", "")!!.split(",").filter { it.isNotEmpty() }.toSet()
+        set(v) = sp.edit().putString("adwhite", v.joinToString(",")).apply()
+    fun adAllowedSite(host: String) = adWhitelist.any { host == it || host.endsWith(".$it") }
+    /** The blocker applies to pages of this URL. */
+    fun adblockOn(pageUrl: String) = adblock && !adAllowedSite(hostName(pageUrl).removePrefix("www."))
+
     /** Third-party cookies in WebView (off by default, like Chrome's "blocked"). */
     var thirdPartyCookies: Boolean
         get() = rd("cookies3p").getBoolean("cookies3p", false)
@@ -167,7 +175,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         private const val PROFILE_SP = "vnpt_p_"
         /** Settings a profile can override. Everything else (bookmarks, history, downloads, fingerprint seed) is always per profile. */
         val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "home", "desktop",
-            "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom", "adblock")
+            "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom", "adblock", "adwhite")
         val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret")
         fun webProfileName(id: String) = WEB_PREFIX + id
 

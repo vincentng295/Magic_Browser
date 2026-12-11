@@ -178,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         applyNightMode()
         super.onCreate(s)
         pal = Palette(this)
+        AdBlock.clearLog() // the log never carries over to another user profile
         AdBlock.init(applicationContext) // uBlock Origin filter engine (process-wide; loads its saved lists in the background)
         AdBlock.onContentScript = { runOnUiThread { if (alive) tabs.forEach { installUbo(it) } } } // lists (re)loaded: new cosmetic/scriptlet script
 
@@ -409,7 +410,7 @@ class MainActivity : AppCompatActivity() {
         (tab.cookies ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         installRtc(tab)
         installCth(tab)
-        w.addJavascriptInterface(AdBlockBridge { store.adblock }, AdBlock.bridgeName) // pages ask it what the filters do on their site
+        w.addJavascriptInterface(AdBlockBridge { store.adblockOn(it) }, AdBlock.bridgeName) // pages ask it what the filters do on their site
         installUbo(tab)
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
@@ -446,12 +447,12 @@ class MainActivity : AppCompatActivity() {
             }
             /** uBlock Origin network filtering: sub-requests only (never the page itself), judged against the page or frame they come from. */
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
-                if (r.isForMainFrame || !store.adblock || !AdBlock.ready) return null
+                if (r.isForMainFrame || !store.adblockOn(tab.url) || !AdBlock.ready) return null
                 val u = r.url.toString()
                 if (!u.startsWith("http://") && !u.startsWith("https://")) return null
                 val origin = r.requestHeaders["Referer"]?.takeIf { it.isNotBlank() } ?: tab.url
                 if (origin.isBlank()) return null
-                return if (AdBlock.shouldBlock(u, origin, requestType(r)))
+                return if (AdBlock.shouldBlock(u, origin, requestType(r), record = tab.profile == null))
                     WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 else null
             }
@@ -1067,6 +1068,10 @@ class MainActivity : AppCompatActivity() {
     private fun showBookmarks() = showPage { BookmarksPage(Ui(this, pal), store, pageHost) }
     private fun showHistory() = showPage { HistoryPage(Ui(this, pal), store, pageHost) }
     private fun showDownloads() = showPage { DownloadsPage(Ui(this, pal), store, pageHost) }
+    private fun showAdblockDashboard() = showPage {
+        val site = cur?.url?.takeIf { it.startsWith("http") }?.let { hostName(it).removePrefix("www.") }
+        AdBlockPage(Ui(this, pal), store, pageHost, site, { cur?.web?.reload() }, { updateAdblock(it) })
+    }
 
     private fun openDownload(e: Entry) {
         try {
@@ -1128,6 +1133,7 @@ class MainActivity : AppCompatActivity() {
                 if (on && AdBlock.updateDue()) updateAdblock(false)
             },
             adblockUpdate = { updateAdblock(true) },
+            adblockDashboard = { showAdblockDashboard() },
             adblockSub = when (AdBlock.state) {
                 1 -> getString(R.string.adblock_loading)
                 2, 3 -> getString(R.string.adblock_sub, AdBlock.blocked.get(), AdBlock.filters, AdBlock.cosmeticFilters, AdBlock.scriptletFilters)

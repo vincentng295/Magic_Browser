@@ -229,4 +229,14 @@
     <string name="adblock_updating">Đang cập nhật danh sách bộ lọc…</string>
     <string name="adblock_updated">Danh sách bộ lọc đã sẵn sàng (%1$d bộ lọc)</string>
     <string name="adblock_update_failed">Không tải được danh sách bộ lọc</string>
+    <string name="ubo_dashboard">Bảng điều khiển uBlock Origin</string>
+    <string name="ubo_this_site">Chặn trên trang này</string>
+    <string name="ubo_trusted">Trang đang tắt chặn</string>
+    <string name="ubo_lists">Danh sách bộ lọc (dùng chung mọi hồ sơ)</string>
+    <string name="ubo_last_update">Cập nhật lần cuối: %1$s</string>
+    <string name="ubo_not_downloaded">Chưa tải</string>
+    <string name="ubo_my_filters">Bộ lọc của tôi</string>
+    <string name="ubo_my_filters_count">%1$d bộ lọc</string>
+    <string name="ubo_log">Đã chặn gần đây</string>
+    <string name="ubo_log_empty">Chưa chặn gì</string>
 </resources>

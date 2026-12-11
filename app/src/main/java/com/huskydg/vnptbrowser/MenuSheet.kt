@@ -21,6 +21,7 @@ class MenuActions(
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
     val profiles: () -> Unit, val profileName: String,
     val adblockToggle: (Boolean) -> Unit, val adblockUpdate: () -> Unit, val adblockSub: String,
+    val adblockDashboard: () -> Unit,
     val vpnActive: () -> Boolean,
 )
 
@@ -58,7 +59,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         root.addView(switchRow(R.drawable.ic_shield, ctx.getString(R.string.menu_webrtc), null, store.webrtcGuard,
             { on -> a.setWebRtc(on) }))
         root.addView(switchRow(R.drawable.ic_block, ctx.getString(R.string.menu_adblock), a.adblockSub, store.adblock,
-            { on -> a.adblockToggle(on) }))
+            { on -> a.adblockToggle(on) }, onRow = { dialog.dismiss(); a.adblockDashboard() }))
         root.addView(switchRow(R.drawable.ic_vpn_key, ctx.getString(R.string.menu_vpn), null, a.vpnActive(),
             { _ -> dialog.dismiss(); a.toggleVpn() }))
         root.addView(switchRow(R.drawable.ic_visibility_off, ctx.getString(R.string.menu_cthulhu_short),

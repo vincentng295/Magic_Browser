@@ -229,4 +229,14 @@
     <string name="adblock_updating">Updating filter lists…</string>
     <string name="adblock_updated">Filter lists ready (%1$d filters)</string>
     <string name="adblock_update_failed">Could not download the filter lists</string>
+    <string name="ubo_dashboard">uBlock Origin dashboard</string>
+    <string name="ubo_this_site">Block on this site</string>
+    <string name="ubo_trusted">Sites with blocking off</string>
+    <string name="ubo_lists">Filter lists (shared by all profiles)</string>
+    <string name="ubo_last_update">Last updated: %1$s</string>
+    <string name="ubo_not_downloaded">Not downloaded yet</string>
+    <string name="ubo_my_filters">My filters</string>
+    <string name="ubo_my_filters_count">%1$d filters</string>
+    <string name="ubo_log">Recently blocked</string>
+    <string name="ubo_log_empty">Nothing blocked yet</string>
 </resources>
