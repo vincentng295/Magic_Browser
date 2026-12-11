@@ -173,10 +173,10 @@ object AdBlock {
     }
 
     /** Cosmetic filters + scriptlet calls for a page, as JSON (see ubo/src/entry.js). Called from WebView's JavaScript bridge thread. */
-    fun pageData(url: String): String {
+    fun pageData(url: String, topOrigin: String): String {
         val e = qjs ?: return "{}"
         if (state != 2 && state != 3) return "{}"
-        return try { runBlocking { e.evaluate<Any?>("UBO.page(${q(url)})") } as? String ?: "{}" } catch (t: Throwable) { "{}" }
+        return try { runBlocking { e.evaluate<Any?>("UBO.page(${q(url)},${q(topOrigin)})") } as? String ?: "{}" } catch (t: Throwable) { "{}" }
     }
 
     /** Generic cosmetic selectors for the classes/ids a page has (hashes as JSON array). */
@@ -192,7 +192,7 @@ object AdBlock {
 /** The object pages talk to (as `window[AdBlock.bridgeName]`) to get what the filters do on their site. */
 class AdBlockBridge(private val enabled: () -> Boolean) {
     @android.webkit.JavascriptInterface
-    fun page(url: String, topOrigin: String): String = if (enabled()) AdBlock.pageData(url) else "{}"
+    fun page(url: String, topOrigin: String): String = if (enabled()) AdBlock.pageData(url, topOrigin) else "{}"
 
     @android.webkit.JavascriptInterface
     fun generic(hostname: String, hashesJson: String, exceptionsJson: String): String =

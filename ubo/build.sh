@@ -30,6 +30,7 @@ cp "$ROOT/ubo/src/publicsuffix.js" "$ROOT/ubo/src/logger.js" "$ROOT/ubo/src/back
 cp "$ROOT/ubo/src/entry.js" "$ROOT/ubo/src/polyfill.js" "$ROOT/ubo/src/content.template.txt" "$B/"
 # uBO's scriptlet framework templates (text) and its builtin scriptlets (as data, from the original ES modules)
 mkdir -p "$B/tpl"
+node "$ROOT/ubo/extract-procedural.mjs" "$SRC/src/js/contentscript-extra.js" "$B/procedural-tasks.txt"
 cp "$SRC/src/js/scriptlet-begin.template.js" "$B/tpl/scriptlet-begin.template.txt"
 cp "$SRC/src/js/scriptlet-end.template.js" "$B/tpl/scriptlet-end.template.txt"
 cp "$ROOT/ubo/gen-resources.mjs" "$SRC/"   # imports are relative to the script, so it runs from inside the checkout

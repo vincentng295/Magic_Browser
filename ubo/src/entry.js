@@ -10,10 +10,11 @@ import { ScriptletFilteringEngine } from './js/scriptlet-filtering-core.js';
 import cosmeticFilteringEngine from './js/cosmetic-filtering.js';
 import * as makeScriptlets from './js/make-scriptlets.js';
 import { redirectEngine as reng } from './js/redirect-engine.js';
-import { domainFromHostname, hostnameFromURI } from './js/uri-utils.js';
+import { domainFromHostname, entityFromHostname, hostnameFromURI } from './js/uri-utils.js';
 import scriptletBeginTemplate from './tpl/scriptlet-begin.template.txt';
 import scriptletEndTemplate from './tpl/scriptlet-end.template.txt';
 import contentTemplate from './content.template.txt';
+import proceduralTasks from './procedural-tasks.txt';
 
 // Synchronous facade over uBO's filtering engines for the Magic Browser (QuickJS):
 //  - static network filtering (matched from shouldInterceptRequest)
@@ -175,23 +176,58 @@ const UBO = {
      * sc (scriptlet calls: [functionIndex, ...args]), ex (exception selectors for the generic survey) and
      * sv (whether the generic survey is worth running).
      */
-    page(url) {
+    page(url, topOrigin) {
         const hostname = hostnameFromURI(url);
         if ( hostname === '' ) { return '{}'; }
         const domain = domainFromHostname(hostname);
-        const out = { css: '', sc: [], ex: [], sv: false };
+        const out = { css: '', sc: [], ex: [], sv: false, pf: [] };
+        // $elemhide / $generichide / $specifichide exceptions for this page
+        const hide = { specific: true, generic: true };
+        for ( const type of [ 'specifichide', 'generichide' ] ) {
+            const r = snfe.matchRequest(fctx.fromDetails({ originURL: url, url, type }), 0b11);
+            if ( r === 2 ) { hide[type === 'specifichide' ? 'specific' : 'generic'] = false; }
+        }
         const r = cosmeticEngine.retrieveSpecificSelectors(
             { hostname, domain, url },
-            { dontInject: true }
+            {
+                dontInject: true,
+                noSpecificCosmeticFiltering: hide.specific === false,
+                noGenericCosmeticFiltering: hide.generic === false,
+            }
         );
         out.css = r.injectedCSS || '';
         out.ex = r.exceptionFilters || [];
-        out.sv = r.disableSurveyor !== true;
+        out.sv = hide.generic && r.disableSurveyor !== true;
+        out.pf = r.proceduralFilters || [];
         if ( scriptletFnIndex.size !== 0 ) {
-            const map = scriptletEngine.scriptletDB.retrieveOne(hostname, domain);
+            const calls = new Map();   // normalized filter (JSON args) -> true
+            const db = scriptletEngine.scriptletDB;
+            const map = db.retrieveOne(hostname, domain);
+            // retrieveOne() also returns ancestor (`hn>>`) and regex/path targets whatever the page is, leaving the
+            // matching to uBO's own page-side script: only plain hostnames count here, the others are handled below
+            const plain = hn => hn.endsWith('>>') === false && hn.includes('/') === false;
             for ( const [ rawargs, details ] of map ) {
-                if ( Boolean(details.matches?.length) === false ) { continue; }
-                if ( details.excludeMatches?.length ) { continue; }
+                if ( details.matches?.some(plain) !== true ) { continue; }
+                if ( details.excludeMatches?.some(plain) ) { continue; }
+                calls.set(rawargs, true);
+            }
+            // Regex/path-based hostnames and filters bound to the frame's ancestors (`top.com>>##+js(...)`)
+            const extra = new Set();
+            db.retrieveSpecificsByRegex(extra, hostname, url);
+            const topHostname = topOrigin ? hostnameFromURI(topOrigin) : '';
+            if ( topHostname !== '' ) {
+                const topDomain = domainFromHostname(topHostname);
+                db.retrieveSpecifics(extra, `${topHostname}>>`);
+                const entity = entityFromHostname(topHostname, topDomain);
+                if ( entity !== '' ) { db.retrieveSpecifics(extra, `${entity}>>`); }
+            }
+            for ( const s of extra ) {
+                if ( s.charCodeAt(0) === 0x2D /* - */ ) { continue; }
+                const selector = s.slice(1);
+                if ( extra.has(`-${selector}`) ) { continue; }
+                calls.set(selector, true);
+            }
+            for ( const rawargs of calls.keys() ) {
                 let args;
                 try { args = JSON.parse(rawargs); } catch { continue; }
                 const fnName = scriptletTokens.get(args[0]);
@@ -215,6 +251,7 @@ const UBO = {
     contentScript(bridge) {
         return contentTemplate
             .replace('/*$LIBRARY$*/', () => libraryCode)
+            .replace('/*$PROCEDURAL$*/', () => proceduralTasks)
             .replace('$BRIDGE$', () => JSON.stringify(bridge));
     },
     hasLibrary() { return libraryCode !== ''; },
