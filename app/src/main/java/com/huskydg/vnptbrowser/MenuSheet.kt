@@ -16,7 +16,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 class MenuActions(
     val newTab: () -> Unit, val newIsolatedTab: () -> Unit, val bookmarks: () -> Unit, val history: () -> Unit, val downloads: () -> Unit,
     val share: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
-    val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val toggleVpn: () -> Unit,
+    val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val setBgPlay: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
     val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
     val defaultBrowser: () -> Unit,
@@ -59,6 +59,8 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
             { on -> a.setDesktop(on) }))
         root.addView(switchRow(R.drawable.ic_shield, ctx.getString(R.string.menu_webrtc), null, store.webrtcGuard,
             { on -> a.setWebRtc(on) }))
+        root.addView(switchRow(R.drawable.ic_play_circle, ctx.getString(R.string.menu_bgplay), null, store.bgPlay,
+            { on -> a.setBgPlay(on) }))
         root.addView(switchRow(R.drawable.ic_block, ctx.getString(R.string.menu_adblock), a.adblockSub, store.adblock,
             { on -> a.adblockToggle(on) }, onRow = { dialog.dismiss(); a.adblockDashboard() }))
         root.addView(switchRow(R.drawable.ic_vpn_key, ctx.getString(R.string.menu_vpn), null, a.vpnActive(),

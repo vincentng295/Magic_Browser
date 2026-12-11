@@ -281,4 +281,13 @@
     <string name="menu_default_browser">Đặt làm trình duyệt mặc định</string>
     <string name="default_browser_done">Magic Browser đang là trình duyệt mặc định</string>
     <string name="default_browser_manual">Mở Cài đặt Android → Ứng dụng → Ứng dụng mặc định → Trình duyệt</string>
+    <string name="menu_bgplay">Phát trong nền</string>
+    <string name="bgplay_on">Đã bật phát trong nền: video vẫn chạy khi bạn rời ứng dụng</string>
+    <string name="bgplay_off">Đã tắt phát trong nền</string>
+    <string name="bgplay_channel">Phát trong nền</string>
+    <string name="bgplay_playing">Đang phát trong nền</string>
+    <string name="bgplay_paused">Đã tạm dừng</string>
+    <string name="bgplay_play">Phát</string>
+    <string name="bgplay_pause">Tạm dừng</string>
+    <string name="bgplay_close">Đóng</string>
 </resources>

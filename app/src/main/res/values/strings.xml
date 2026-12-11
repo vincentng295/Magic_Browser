@@ -281,4 +281,13 @@
     <string name="menu_default_browser">Set as default browser</string>
     <string name="default_browser_done">Magic Browser is your default browser</string>
     <string name="default_browser_manual">Open Android Settings → Apps → Default apps → Browser</string>
+    <string name="menu_bgplay">Background playback</string>
+    <string name="bgplay_on">Background playback on: videos keep playing when you leave the app</string>
+    <string name="bgplay_off">Background playback off</string>
+    <string name="bgplay_channel">Background playback</string>
+    <string name="bgplay_playing">Playing in background</string>
+    <string name="bgplay_paused">Paused</string>
+    <string name="bgplay_play">Play</string>
+    <string name="bgplay_pause">Pause</string>
+    <string name="bgplay_close">Close</string>
 </resources>

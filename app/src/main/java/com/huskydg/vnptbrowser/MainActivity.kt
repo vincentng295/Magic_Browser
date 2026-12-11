@@ -81,6 +81,7 @@ class Tab(val web: WebView) {
     var rtc: androidx.webkit.ScriptHandler? = null
     var cth: androidx.webkit.ScriptHandler? = null
     var ubo: androidx.webkit.ScriptHandler? = null
+    var bgp: androidx.webkit.ScriptHandler? = null
     /** Isolated tab ("Tab độc lập"): name of its temporary WebView profile (own cookies/storage/cache), null for normal tabs. */
     var profile: String? = null
     var cookies: CookieManager? = null
@@ -460,6 +461,8 @@ open class MainActivity : AppCompatActivity() {
         installCth(tab)
         w.addJavascriptInterface(AdBlockBridge { store.adblockOn(it) }, AdBlock.bridgeName) // pages ask it what the filters do on their site
         installUbo(tab)
+        w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it }, BgPlay.bridgeName)
+        installBgPlay(tab)
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
@@ -884,6 +887,15 @@ open class MainActivity : AppCompatActivity() {
         t.ubo = WebViewCompat.addDocumentStartJavaScript(t.web, js, setOf("*"))
     }
 
+    /** Background playback (see BgPlay): pages always look visible and report when media plays. */
+    private fun installBgPlay(t: Tab) {
+        t.bgp?.remove(); t.bgp = null
+        if (!store.bgPlay || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.bgp = WebViewCompat.addDocumentStartJavaScript(t.web, BgPlay.script, setOf("*"))
+    }
+
+    private var bgTab: Tab? = null
+
     private fun installCth(t: Tab) {
         t.cth?.remove(); t.cth = null
         // Isolated tabs always get their own fresh fingerprint (own seed), even if spoofing is off for normal tabs
@@ -1161,6 +1173,10 @@ open class MainActivity : AppCompatActivity() {
                 store.webrtcGuard = on; tabs.forEach { t -> installRtc(t) }; cur?.web?.reload()
                 toast(getString(if (on) R.string.webrtc_on else R.string.webrtc_off))
             },
+            setBgPlay = { on ->
+                store.bgPlay = on; tabs.forEach { t -> installBgPlay(t) }; if (!on) BgPlay.stop(this); cur?.web?.reload()
+                toast(getString(if (on) R.string.bgplay_on else R.string.bgplay_off))
+            },
             toggleVpn = { toggleVpn() },
             cthulhuToggle = { on ->
                 if (on && !Cthulhu.available(this)) toast(getString(R.string.cthulhu_missing))
@@ -1421,6 +1437,7 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        BgPlay.onCommand = { c -> runOnUiThread { (bgTab ?: cur)?.web?.evaluateJavascript("window.__mbBgPlayCmd&&__mbBgPlayCmd('$c')", null) } }
         ProfileLock.back()
         secureWindow()
         rootFrame.visibility = if (locked()) View.INVISIBLE else View.VISIBLE
@@ -1874,6 +1891,7 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         alive = false
+        BgPlay.onCommand = null; BgPlay.stop(this)
         AdBlock.onContentScript = null
         tabs.forEach { it.web.destroy() }
         tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start

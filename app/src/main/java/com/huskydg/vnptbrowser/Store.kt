@@ -99,6 +99,11 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         get() = rd("rtcguard").getBoolean("rtcguard", true)
         set(v) = sp.edit().putBoolean("rtcguard", v).apply()
 
+    /** Keep videos/audio playing in the background (see BgPlay). */
+    var bgPlay: Boolean
+        get() = rd("bgplay").getBoolean("bgplay", true)
+        set(v) = sp.edit().putBoolean("bgplay", v).apply()
+
     /** CthulhuJs fingerprint spoofing (see Cthulhu). Off by default: it can break picky sites. */
     var cthulhu: Boolean
         get() = rd("cthulhu").getBoolean("cthulhu", false)
