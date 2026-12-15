@@ -95,6 +95,11 @@ class Tab(val web: WebView) {
 }
 
 const val TMP_PREFIX = "tmp_"
+private const val BLOB_BRIDGE = "__mbBlobDl"
+/** One blob: download in progress (see MainActivity.downloadBlob). */
+private class BlobJob(val u: String, val cd: String?, val mime: String?, val src: String) {
+    var dl: Dl? = null; var out: java.io.OutputStream? = null; var saved = ""; var name = ""
+}
 private const val ISO_BG = 0xFF000000.toInt()
 private const val ISO_BAR = 0xFF0B0B0B.toInt()
 private const val ISO_PILL = 0xFF1E1E1E.toInt()
@@ -491,6 +496,7 @@ open class MainActivity : AppCompatActivity() {
         installUbo(tab)
         w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it; askNotifications() }, BgPlay.bridgeName)
         installBgPlay(tab)
+        w.addJavascriptInterface(blobBridge, BLOB_BRIDGE) // blob: downloads (see downloadBlob)
         w.addJavascriptInterface(WebNotifyBridge(applicationContext, this::class.java, tab, { store }, { h, cb -> askWebNotify(h, cb) }, getString(R.string.web_notify_channel)), WebNotify.bridgeName)
         installWebNotify(tab)
         installUserScripts(tab, UserScriptRepo(this).injections())
@@ -2082,6 +2088,8 @@ open class MainActivity : AppCompatActivity() {
 
     // ============================== File download (goes through the engine, does not bypass the proxy) ==============================
     private fun download(u: String, ua: String?, cd: String?, mime: String?, tab: Tab? = null) {
+        if (u.startsWith("blob:") && tab != null) { downloadBlob(u, cd, mime, tab); return }
+        if (u.startsWith("data:")) { downloadData(u, cd, mime, tab); return }
         if (!u.startsWith("http")) { toast(getString(R.string.dl_unsupported)); return }
         val name = URLUtil.guessFileName(u, cd, mime)
         val d = Dl(name); running.add(d)
@@ -2123,6 +2131,112 @@ open class MainActivity : AppCompatActivity() {
                 if (!d.cancelled) runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
             }
         }
+    }
+
+    /** Creates the target file in Downloads. Returns the stream and the uri/path that goes into the download list. */
+    private fun openDownloadOut(name: String, mime: String?): Pair<java.io.OutputStream, String> =
+        if (Build.VERSION.SDK_INT >= 29) {
+            val v = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime?.ifEmpty { null } ?: "application/octet-stream")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+            contentResolver.openOutputStream(uri)!! to uri.toString()
+        } else {
+            val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
+            f.outputStream() to Uri.fromFile(f).toString()
+        }
+
+    /** data: links (generated files, canvas.toDataURL, ...) are decoded here, no network involved. */
+    private fun downloadData(u: String, cd: String?, mime: String?, tab: Tab?) {
+        val comma = u.indexOf(',')
+        if (comma < 0) { toast(getString(R.string.dl_unsupported)); return }
+        val meta = u.substring(5, comma)
+        val b64 = meta.endsWith(";base64")
+        val type = meta.removeSuffix(";base64").substringBefore(';').ifEmpty { mime?.ifEmpty { null } ?: "text/plain" }
+        val name = URLUtil.guessFileName("download", cd, type)
+        val d = Dl(name); running.add(d)
+        toast(getString(R.string.dl_started, name))
+        Executors.newSingleThreadExecutor().execute {
+            try {
+                val payload = u.substring(comma + 1)
+                val bytes = if (b64) android.util.Base64.decode(payload, android.util.Base64.DEFAULT) else Uri.decode(payload).toByteArray()
+                d.total = bytes.size.toLong()
+                val (out, saved) = openDownloadOut(name, type)
+                out.use { it.write(bytes) }
+                d.done = bytes.size.toLong(); d.state = 1
+                store.addDownload(name, saved, d.done, tab?.url?.let { hostName(it) } ?: "")
+                runOnUiThread { running.remove(d); toast(getString(R.string.dl_done, name)) }
+            } catch (e: Exception) {
+                d.state = 2
+                runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
+            }
+        }
+    }
+
+    /**
+     * blob: links only exist inside the page that made them, so the page itself reads the blob (fetch) and hands it over
+     * in 256 KB base64 chunks through [BlobBridge]. Every download has its own random token: a page cannot write files
+     * through the bridge on its own, only the script we inject for a download the user started can.
+     */
+    private val blobBridge = BlobBridge()
+
+    private fun downloadBlob(u: String, cd: String?, mime: String?, tab: Tab) {
+        val token = java.util.UUID.randomUUID().toString()
+        blobBridge.jobs[token] = BlobJob(u, cd, mime, hostName(tab.url))
+        val js = """(async function(u,t,B){try{var r=await fetch(u),b=await r.blob();B.begin(t,b.type||'',b.size);var S=262144;
+for(var o=0;o<b.size;o+=S){var d=await new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=function(){rej(f.error)};f.readAsDataURL(b.slice(o,o+S))});
+B.chunk(t,d.substring(d.indexOf(',')+1));}B.end(t);}catch(e){B.fail(t,String(e&&e.message||e));}})(${org.json.JSONObject.quote(u)},${org.json.JSONObject.quote(token)},window.$BLOB_BRIDGE);"""
+        tab.web.evaluateJavascript(js, null)
+    }
+
+    private inner class BlobBridge {
+        val jobs = java.util.concurrent.ConcurrentHashMap<String, BlobJob>()
+
+        private fun drop(t: String, j: BlobJob, error: String?) {
+            jobs.remove(t)
+            try { j.out?.close() } catch (_: Exception) {}
+            val d = j.dl
+            if (d != null) {
+                d.state = if (error == null) 1 else 2
+                runOnUiThread {
+                    running.remove(d)
+                    if (error == null) toast(getString(R.string.dl_done, j.name)) else if (!d.cancelled) toast(getString(R.string.dl_failed, error))
+                }
+            } else if (error != null) runOnUiThread { toast(getString(R.string.dl_failed, error)) }
+        }
+
+        @android.webkit.JavascriptInterface fun begin(t: String, type: String, size: Long) {
+            val j = jobs[t] ?: return
+            try {
+                val mt = type.ifEmpty { j.mime?.ifEmpty { null } ?: "" }
+                j.name = URLUtil.guessFileName(j.u, j.cd, mt.ifEmpty { null })
+                val (o, saved) = openDownloadOut(j.name, mt)
+                j.out = o; j.saved = saved
+                val d = Dl(j.name).also { it.total = size }; j.dl = d
+                runOnUiThread { running.add(d); toast(getString(R.string.dl_started, j.name)) }
+            } catch (e: Exception) { drop(t, j, e.message) }
+        }
+
+        @android.webkit.JavascriptInterface fun chunk(t: String, b64: String) {
+            val j = jobs[t] ?: return
+            val d = j.dl ?: return
+            try {
+                if (d.cancelled) throw java.io.IOException("cancelled")
+                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                j.out!!.write(bytes); d.done += bytes.size
+            } catch (e: Exception) { drop(t, j, e.message) }
+        }
+
+        @android.webkit.JavascriptInterface fun end(t: String) {
+            val j = jobs[t] ?: return
+            try { j.out?.close(); j.out = null } catch (e: Exception) { drop(t, j, e.message); return }
+            store.addDownload(j.name, j.saved, j.dl?.done ?: 0L, j.src)
+            drop(t, j, null)
+        }
+
+        @android.webkit.JavascriptInterface fun fail(t: String, msg: String) { jobs[t]?.let { drop(t, it, msg) } }
     }
 
     /**
