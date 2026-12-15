@@ -58,11 +58,11 @@ func (e *core) h3Client() (*http3.ClientConn, error) {
 	conn, err := e.dialH3(ctx)
 	if err != nil {
 		s.down = time.Now().Add(h3RetryAfter)
-		logf("H3     connect FAIL %v -> HTTP/2 for %v", err, h3RetryAfter)
+		xlog("Info", 0, "transport/internet/h3", "QUIC dial to the Worker failed > %v, using HTTP/2 for %v", err, h3RetryAfter)
 		return nil, err
 	}
 	s.conn, s.cc = conn, s.tr.NewClientConn(conn)
-	logf("H3     connected to the Worker (ECH accepted)")
+	xlog("Info", 0, "transport/internet/h3", "QUIC connection to the Worker established (ECH accepted)")
 	return s.cc, nil
 }
 
@@ -111,7 +111,7 @@ func (e *core) h3Fail(cc *http3.ClientConn, err error) {
 	s.conn.CloseWithError(0, "")
 	s.conn, s.cc = nil, nil
 	s.down = time.Now().Add(h3RetryAfter)
-	logf("H3     request FAIL %v -> HTTP/2 for %v", err, h3RetryAfter)
+	xlog("Info", 0, "transport/internet/h3", "QUIC request to the Worker failed > %v, using HTTP/2 for %v", err, h3RetryAfter)
 }
 
 func (e *core) h3Close() {

@@ -55,14 +55,17 @@ func (e *core) dialLocal(ctx context.Context, addr string) (net.Conn, error) {
 // spliceLocal: CONNECT to a LAN destination, end to end (no local CA, no Worker).
 func (e *core) spliceLocal(c net.Conn, br io.Reader, target string) {
 	defer c.Close()
+	sid := newSID()
+	accessf(c.RemoteAddr(), "tcp:"+target, "http-in", "direct")
+	xlog("Info", sid, "app/dispatcher", "taking detour [direct] for [tcp:%s]", target)
 	up, err := e.dialLocal(context.Background(), target)
 	if err != nil {
-		logf("LAN    CONNECT %s FAIL %v", target, err)
+		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > tcp:%s: %v", target, err)
 		io.WriteString(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
 	defer up.Close()
-	logf("LAN    CONNECT %s direct", target)
+	xlog("Info", sid, "proxy/freedom", "connection opened to tcp:%s", target)
 	io.WriteString(c, "HTTP/1.1 200 Connection Established\r\n\r\n")
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(up, br); done <- struct{}{} }()

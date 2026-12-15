@@ -37,14 +37,14 @@ func Diagnose() string {
 		if err != nil {
 			failed = true
 			fmt.Fprintf(&sb, "✗ %s (%dms)\n    %v\n", name, ms(t), err)
-			logf("TEST   %s FAIL %v", name, err)
+			xlog("Info", 0, "app/diag", "%s failed > %v", name, err)
 			return
 		}
 		if info != "" {
 			info = "\n    " + info
 		}
 		fmt.Fprintf(&sb, "✓ %s (%dms)%s\n", name, ms(t), info)
-		logf("TEST   %s ok (%dms)", name, ms(t))
+		xlog("Info", 0, "app/diag", "%s ok (%dms)", name, ms(t))
 	}
 	mode := "Compat"
 	if e.mode == modeBlind {

@@ -52,7 +52,7 @@ func StartVPN() (string, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	e.vpnLn = ln
 	e.vpnURI = "socks://" + net.JoinHostPort(host, strconv.Itoa(port))
-	logf("VPN    SOCKS5 listening on %s", net.JoinHostPort(host, strconv.Itoa(port)))
+	xlog("Info", 0, "proxy/socks", "SOCKS5 listening on %s", net.JoinHostPort(host, strconv.Itoa(port)))
 	go func() {
 		defer recoverLog("socks accept loop")
 		for {
@@ -98,7 +98,7 @@ func (e *core) stopVPN() {
 	if e.vpnLn != nil {
 		e.vpnLn.Close()
 		e.vpnLn, e.vpnURI = nil, ""
-		logf("VPN    SOCKS5 stopped")
+		xlog("Info", 0, "proxy/socks", "SOCKS5 stopped")
 	}
 }
 
@@ -259,7 +259,7 @@ func (e *core) vpnDial(host string, port int) (net.Conn, string, error) {
 		info, cerr := e.classify(cctx, host)
 		ccancel()
 		if cerr != nil {
-			logf("VPN    %s DNS check failed (%v), using the Worker", net.JoinHostPort(host, ps), cerr)
+			xlog("Warning", 0, "app/dns", "DNS check for %s failed > %v, using the Worker", host, cerr)
 		} else if info.cf {
 			// Cloudflare routes by SNI / Host, so any Cloudflare IP serves any Cloudflare site: use the pinned static IP.
 			fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -279,19 +279,25 @@ func (e *core) vpnConnect(c net.Conn, host string, port int) {
 	host = cfKey(host)
 	target := net.JoinHostPort(host, strconv.Itoa(port))
 	t0 := time.Now()
+	sid := newSID()
 	up, route, err := e.vpnDial(host, port)
 	if err != nil {
-		logf("VPN    %s FAIL %v (%dms)", target, err, ms(t0))
+		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > tcp:%s: %v (%dms)", target, err, ms(t0))
 		socksReply(c, socksCode(err))
 		return
 	}
 	defer up.Close()
 	tOpen := time.Now()
-	note := ""
-	if route == "cloudflare" {
-		note = " -> pinned IP (Worker bypassed; the site name is visible unless the app uses ECH itself)"
+	outComp := "proxy/freedom"
+	if route == "worker" {
+		outComp = "proxy/worker/outbound"
 	}
-	logf("VPN    %s via %s open (%dms)%s", target, route, tOpen.Sub(t0).Milliseconds(), note)
+	accessf(c.RemoteAddr(), "tcp:"+target, "socks-in", route)
+	xlog("Info", sid, "app/dispatcher", "taking detour [%s] for [tcp:%s]", route, target)
+	if route == "cloudflare" {
+		xlog("Warning", sid, "app/dispatcher", "tcp:%s goes to the pinned IP, Worker bypassed: the site name is visible unless the app uses ECH itself", target)
+	}
+	xlog("Info", sid, outComp, "connection opened to tcp:%s via %s (%dms)", target, route, tOpen.Sub(t0).Milliseconds())
 	socksReply(c, 0)
 
 	sent, recv := &counter{w: up}, &counter{w: c}
@@ -315,6 +321,6 @@ func (e *core) vpnConnect(c net.Conn, host string, port int) {
 	if f := atomic.LoadInt64(&recv.first); f != 0 {
 		ttfb = fmt.Sprintf("%dms", (f-tOpen.UnixNano())/1e6)
 	}
-	logf("VPN    %s closed up=%s down=%s ttfb=%s total=%dms", target,
+	xlog("Info", sid, outComp, "connection ends > tcp:%s up=%s down=%s ttfb=%s total=%dms", target,
 		human(atomic.LoadInt64(&sent.n)), human(atomic.LoadInt64(&recv.n)), ttfb, ms(t0))
 }

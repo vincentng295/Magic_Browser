@@ -123,6 +123,25 @@ func (e *core) serveHTTP(c net.Conn, scheme, hostport string) {
 	srv.Serve(ln)
 }
 
+// connAddr turns "ip:port" (http.Request.RemoteAddr) into a net.Addr for accessf.
+func connAddr(s string) net.Addr {
+	if a, err := net.ResolveTCPAddr("tcp", s); err == nil {
+		return a
+	}
+	return nil
+}
+
+// hostWithPort adds the scheme's default port to a Host header value.
+func hostWithPort(host, scheme string) string {
+	if _, _, err := net.SplitHostPort(host); err == nil {
+		return host
+	}
+	if scheme == "https" {
+		return net.JoinHostPort(host, "443")
+	}
+	return net.JoinHostPort(host, "80")
+}
+
 // forward: rewrites the URL at the transport layer. The browser only sees example.com.
 func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport string) {
 	host := r.Host
@@ -158,6 +177,12 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 		out.Header.Set("X-Original-Host", host)
 	}
 
+	route := "compat"
+	if local {
+		route = "direct"
+	}
+	sid := newSID()
+	accessf(connAddr(r.RemoteAddr), "tcp:"+hostWithPort(host, scheme), "http-in", route)
 	t0 := time.Now()
 	if r.ContentLength == 0 {
 		out.Body = http.NoBody // lets a failed HTTP/3 GET be retried over HTTP/2
@@ -169,7 +194,7 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 		resp, err = e.workerRoundTrip(out)
 	}
 	if err != nil {
-		logf("COMPAT %-7s %s%s FAIL %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
+		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > %s %s%s: %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
 		http.Error(w, e.pageErr(host, err), 502)
 		return
 	}
@@ -180,7 +205,7 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 		if code := resp.Header.Get("X-Proxy-Error"); code != "" {
 			extra = "  worker-error=" + code
 		}
-		logf("COMPAT %-7s %s%s -> %d %s %s (%dms)%s", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, resp.Proto, human(sentBytes), ms(t0), extra)
+		xlog("Info", sid, "proxy/http/"+route, "%s %s%s -> %d %s %s (%dms)%s", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, resp.Proto, human(sentBytes), ms(t0), extra)
 	}()
 	stripHop(resp.Header)
 	for k, v := range resp.Header { // Location, Set-Cookie... kept as is
@@ -238,7 +263,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 		http.Error(w, e.pageErr(r.Host, err), 502)
 		return
 	}
-	logf("COMPAT WS      %s -> %d", r.Host, resp.StatusCode)
+	xlog("Info", newSID(), "proxy/http/compat", "WebSocket %s -> %d", r.Host, resp.StatusCode)
 	cc, cbuf, err := hj.Hijack()
 	if err != nil {
 		up.Close()

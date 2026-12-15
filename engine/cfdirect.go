@@ -214,7 +214,7 @@ func (e *core) donorECH(ctx context.Context) ([]byte, error) {
 func (e *core) borrowECH(ctx context.Context, host string) []byte {
 	cfg, err := e.donorECH(ctx)
 	if err != nil {
-		logf("ECH fallback for %s: cannot get config of %s: %v", host, echDonor, err)
+		xlog("Info", 0, "app/ech", "fallback for %s: cannot get config of %s > %v", host, echDonor, err)
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -222,7 +222,7 @@ func (e *core) borrowECH(ctx context.Context, host string) []byte {
 	for attempt := 0; attempt < 2; attempt++ {
 		raw, err := e.dialForced(ctx, "443")
 		if err != nil {
-			logf("ECH fallback for %s: %v", host, err)
+			xlog("Info", 0, "app/ech", "fallback for %s > %v", host, err)
 			return nil
 		}
 		c := tls.Client(raw, &tls.Config{
@@ -234,7 +234,7 @@ func (e *core) borrowECH(ctx context.Context, host string) []byte {
 		accepted := err == nil && c.ConnectionState().ECHAccepted
 		raw.Close()
 		if accepted {
-			logf("ECH fallback for %s: accepted with config of %s", host, echDonor)
+			xlog("Info", 0, "app/ech", "fallback for %s: accepted with config of %s", host, echDonor)
 			return cfg
 		}
 		var rej *tls.ECHRejectionError
@@ -242,7 +242,7 @@ func (e *core) borrowECH(ctx context.Context, host string) []byte {
 			cfg = rej.RetryConfigList
 			continue
 		}
-		logf("ECH fallback for %s: not accepted: %v", host, err)
+		xlog("Info", 0, "app/ech", "fallback for %s: not accepted > %v", host, err)
 		break
 	}
 	return nil
@@ -305,34 +305,37 @@ func HostNoECH(host string) bool {
 // serveCFRaw: Cloudflare site without ECH. A plain TCP splice to the pinned Cloudflare IP: the browser keeps its own
 // end-to-end TLS (real certificate, no local CA) and Cloudflare routes by SNI, so any Cloudflare IP works.
 // The SNI is visible to the network: the app marks these pages with a warning on the padlock.
-func (e *core) serveCFRaw(c net.Conn, br io.Reader, hostport string) {
+func (e *core) serveCFRaw(c net.Conn, br io.Reader, hostport string, sid uint32) {
 	t0 := time.Now()
+	accessf(c.RemoteAddr(), "tcp:"+hostport, "http-in", "cf-raw")
+	xlog("Warning", sid, "app/dispatcher", "taking detour [cf-raw] for [tcp:%s]: Cloudflare site WITHOUT ECH, pinned IP, its name is visible to the network", hostport)
 	up, err := e.dialForced(context.Background(), "443")
 	if err != nil {
-		logf("DIRECT CONNECT %s FAIL %v (%dms)", hostport, err, ms(t0))
+		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > tcp:%s: %v (%dms)", hostport, err, ms(t0))
 		msg := e.pageErr(hostport, err)
 		fmt.Fprintf(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(msg), msg)
 		return
 	}
 	defer up.Close()
-	logf("DIRECT CONNECT %s Cloudflare site WITHOUT ECH -> pinned IP (site name visible to the network)", hostport)
+	xlog("Info", sid, "proxy/freedom", "connection opened to tcp:%s (%dms)", hostport, ms(t0))
 	c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 	sent, recv := &counter{w: up}, &counter{w: c}
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(sent, br); done <- struct{}{} }()
 	go func() { io.Copy(recv, up); done <- struct{}{} }()
 	<-done
-	logf("DIRECT CONNECT %s (no ECH) closed up=%s down=%s total=%dms", hostport,
+	xlog("Info", sid, "proxy/freedom", "connection ends > tcp:%s up=%s down=%s total=%dms", hostport,
 		human(atomic.LoadInt64(&sent.n)), human(atomic.LoadInt64(&recv.n)), ms(t0))
 }
 
 // serveCFDirect handles a Blind-mode CONNECT to a Cloudflare-hosted site on :443.
-func (e *core) serveCFDirect(c net.Conn, br io.Reader, hostport, host string, info *cfInfo) {
+func (e *core) serveCFDirect(c net.Conn, br io.Reader, hostport, host string, info *cfInfo, sid uint32) {
 	if len(info.ech) == 0 {
-		e.serveCFRaw(c, br, hostport)
+		e.serveCFRaw(c, br, hostport, sid)
 		return
 	}
-	logf("DIRECT CONNECT %s Cloudflare site -> pinned IP + ECH (Worker bypassed)", hostport)
+	accessf(c.RemoteAddr(), "tcp:"+hostport, "http-in", "cf-ech")
+	xlog("Info", sid, "app/dispatcher", "taking detour [cf-ech] for [tcp:%s]: pinned IP + ECH, Worker bypassed", hostport)
 	c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 	tc := tls.Server(c, &tls.Config{
 		NextProtos: []string{"http/1.1"},
@@ -349,18 +352,18 @@ func (e *core) serveCFDirect(c net.Conn, br io.Reader, hostport, host string, in
 	}
 	ln := &oneShot{c: tc, done: make(chan struct{})}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e.forwardDirect(w, r, hostport)
+		e.forwardDirect(w, r, hostport, sid)
 	})}
 	srv.Serve(ln)
 }
 
-func (e *core) forwardDirect(w http.ResponseWriter, r *http.Request, hostport string) {
+func (e *core) forwardDirect(w http.ResponseWriter, r *http.Request, hostport string, sid uint32) {
 	host := r.Host
 	if host == "" {
 		host = hostport
 	}
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		e.forwardDirectWS(w, r, hostport, host)
+		e.forwardDirectWS(w, r, hostport, host, sid)
 		return
 	}
 	out, err := http.NewRequestWithContext(r.Context(), r.Method, "https://"+hostport+r.URL.RequestURI(), r.Body)
@@ -377,14 +380,14 @@ func (e *core) forwardDirect(w http.ResponseWriter, r *http.Request, hostport st
 	t0 := time.Now()
 	resp, err := e.directRoundTrip(out, host)
 	if err != nil {
-		logf("DIRECT %-7s %s%s FAIL %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
+		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > %s %s%s: %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
 		http.Error(w, e.pageErr(host, err), 502)
 		return
 	}
 	defer resp.Body.Close()
 	var sentBytes int64
 	defer func() {
-		logf("DIRECT %-7s %s%s -> %d %s (%dms)", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, human(sentBytes), ms(t0))
+		xlog("Info", sid, "proxy/http/direct", "%s %s%s -> %d %s (%dms)", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, human(sentBytes), ms(t0))
 	}()
 	stripHop(resp.Header)
 	for k, v := range resp.Header {
@@ -410,7 +413,7 @@ func (e *core) forwardDirect(w http.ResponseWriter, r *http.Request, hostport st
 	}
 }
 
-func (e *core) forwardDirectWS(w http.ResponseWriter, r *http.Request, hostport, host string) {
+func (e *core) forwardDirectWS(w http.ResponseWriter, r *http.Request, hostport, host string, sid uint32) {
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		http.Error(w, "no hijack", 500)
@@ -441,7 +444,7 @@ func (e *core) forwardDirectWS(w http.ResponseWriter, r *http.Request, hostport,
 		http.Error(w, e.pageErr(host, err), 502)
 		return
 	}
-	logf("DIRECT WS      %s -> %d", host, resp.StatusCode)
+	xlog("Info", sid, "proxy/http/direct", "WebSocket %s -> %d", host, resp.StatusCode)
 	cc, cbuf, err := hj.Hijack()
 	if err != nil {
 		up.Close()

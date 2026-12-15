@@ -92,7 +92,7 @@ func (e *core) dialH3Tunnel(ctx context.Context, host, port string) (*h3Tunnel, 
 		te := &tunnelErr{status: resp.StatusCode, code: resp.Header.Get("X-Proxy-Error")}
 		if te.code == "" || te.code == "upgrade_required" { // old worker.js, or something in between refused it
 			e.h3NoTunnel.Store(time.Now().Add(h3RetryAfter).UnixNano())
-			logf("H3     tunnels unavailable (HTTP %d, redeploy worker.js?) -> WebSocket for %v", resp.StatusCode, h3RetryAfter)
+			xlog("Warning", 0, "transport/internet/h3", "tunnels unavailable (HTTP %d, redeploy worker.js?), using WebSocket for %v", resp.StatusCode, h3RetryAfter)
 		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		te.msg = workerMessage(body)

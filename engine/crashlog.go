@@ -18,7 +18,7 @@ func setCrashDir(dir string) { crashFile = filepath.Join(dir, "last_crash.txt") 
 func recoverLog(where string) {
 	if r := recover(); r != nil {
 		msg := fmt.Sprintf("Go engine panic in %s at %s\n%v\n\n%s", where, time.Now().Format(time.RFC3339), r, debug.Stack())
-		logf("%s", msg)
+		xlog("Error", 0, "app/engine", "%s", msg)
 		if crashFile != "" {
 			_ = os.WriteFile(crashFile, []byte(msg), 0o600)
 		}

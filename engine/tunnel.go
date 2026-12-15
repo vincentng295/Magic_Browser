@@ -272,6 +272,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		}
 	}
 	target := net.JoinHostPort(host, port)
+	sid := newSID()
 
 	// Cloudflare-hosted HTTPS sites cannot go through the Worker: serve them directly (pinned IP + ECH).
 	if connect && port == "443" {
@@ -279,11 +280,11 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		info, cerr := e.classify(cctx, host)
 		ccancel()
 		if cerr == nil && info.cf {
-			e.serveCFDirect(c, br, req.Host, host, info)
+			e.serveCFDirect(c, br, req.Host, host, info, sid)
 			return
 		}
 		if cerr != nil {
-			logf("BLIND  %-7s %s DNS check failed (%v), using the Worker", kind, target, cerr)
+			xlog("Warning", sid, "app/dns", "DNS check for %s failed > %v, using the Worker", host, cerr)
 		}
 	}
 
@@ -305,6 +306,12 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		}
 	}
 
+	route, outComp := "worker", "proxy/worker/outbound"
+	if direct != "" {
+		route, outComp = "direct", "proxy/freedom"
+	}
+	accessf(c.RemoteAddr(), "tcp:"+target, "http-in", route)
+	xlog("Info", sid, "app/dispatcher", "taking detour [%s] for [tcp:%s]", route, target)
 	t0 := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	var up io.ReadWriteCloser
@@ -316,18 +323,22 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	cancel()
 	if err != nil {
-		logf("BLIND  %-7s %s FAIL %v (%dms)", kind, target, err, ms(t0))
+		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > %s %s: %v (%dms)", kind, target, err, ms(t0))
 		msg := e.pageErr(host, err)
 		fmt.Fprintf(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(msg), msg)
 		return
 	}
 	defer up.Close()
 	tOpen := time.Now()
-	via := ""
-	if _, ok := up.(*h3Tunnel); ok {
-		via = " over HTTP/3"
+	if direct != "" {
+		xlog("Info", sid, "proxy/freedom", "connection opened to tcp:%s (%dms)", direct, tOpen.Sub(t0).Milliseconds())
+	} else {
+		proto := "websocket"
+		if _, ok := up.(*h3Tunnel); ok {
+			proto = "h3"
+		}
+		xlog("Info", sid, outComp, "tunneling request to tcp:%s via %s:443 [%s] (%dms)", target, e.workerHost, proto, tOpen.Sub(t0).Milliseconds())
 	}
-	logf("BLIND  %-7s %s tunnel open%s (%dms)", kind, target, via, tOpen.Sub(t0).Milliseconds())
 
 	if connect {
 		c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
@@ -335,7 +346,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		req.Header.Del("Proxy-Connection")
 		req.Close = true // one request per tunnel
 		if err := req.Write(up); err != nil {
-			logf("BLIND  %-7s %s FAIL write request: %v", kind, target, err)
+			xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > write request to tcp:%s: %v", target, err)
 			return
 		}
 	}
@@ -344,7 +355,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	// A tunnel that opens but never answers is the classic "timed out" symptom: say so in the log.
 	warn := time.AfterFunc(20*time.Second, func() {
 		if atomic.LoadInt64(&recv.n) == 0 {
-			logf("BLIND  %-7s %s WARN no bytes from destination after 20s (browser sent %s)", kind, target, human(atomic.LoadInt64(&sent.n)))
+			xlog("Warning", sid, outComp, "no bytes from tcp:%s after 20s (browser sent %s)", target, human(atomic.LoadInt64(&sent.n)))
 		}
 	})
 	done := make(chan struct{}, 2)
@@ -359,9 +370,9 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	note := ""
 	if atomic.LoadInt64(&recv.n) == 0 {
-		note = "  <- destination sent nothing"
+		note = " (destination sent nothing)"
 	}
-	logf("BLIND  %-7s %s closed up=%s down=%s ttfb=%s total=%dms%s", kind, target,
+	xlog("Info", sid, outComp, "connection ends > tcp:%s up=%s down=%s ttfb=%s total=%dms%s", target,
 		human(atomic.LoadInt64(&sent.n)), human(atomic.LoadInt64(&recv.n)), ttfb, ms(t0), note)
 }
 

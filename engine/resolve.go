@@ -70,9 +70,9 @@ func (e *core) forcedAddr(ctx context.Context) (string, error) {
 	}
 	e.fip, e.fexp = ips[0].String(), time.Now().Add(time.Minute)
 	if !isCF(net.ParseIP(e.fip)) {
-		logf("WARN %s resolves to %s, which is not a Cloudflare address: the Worker will not be reachable there", e.forcedIP, e.fip)
+		xlog("Warning", 0, "app/dns", "%s resolves to %s, which is not a Cloudflare address: the Worker will not be reachable there", e.forcedIP, e.fip)
 	}
-	logf("forced host %s -> %s", e.forcedIP, e.fip)
+	xlog("Info", 0, "app/dns", "forced host %s -> %s", e.forcedIP, e.fip)
 	return e.fip, nil
 }
 

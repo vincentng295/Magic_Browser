@@ -61,7 +61,7 @@ func (e *core) cfH3Client(host string) (*cfH3Conn, error) {
 		if errors.Is(err, context.DeadlineExceeded) {
 			s.allDown = now.Add(h3RetryAfter) // handshake never answered: UDP is probably blocked
 		}
-		logf("DIRECT H3  %s connect FAIL %v -> HTTP/2 for %v", host, err, h3RetryAfter)
+		xlog("Info", 0, "transport/internet/h3", "QUIC dial to udp:%s:443 failed > %v, using HTTP/2 for %v", host, err, h3RetryAfter)
 		return nil, err
 	}
 	if s.conns == nil {
@@ -69,7 +69,7 @@ func (e *core) cfH3Client(host string) (*cfH3Conn, error) {
 	}
 	c := &cfH3Conn{conn: conn, cc: s.tr.NewClientConn(conn)}
 	s.conns[key] = c
-	logf("DIRECT H3  %s connected (ECH accepted)", host)
+	xlog("Info", 0, "transport/internet/h3", "QUIC connection to udp:%s:443 established (ECH accepted)", host)
 	return c, nil
 }
 
@@ -128,7 +128,7 @@ func (e *core) cfH3Fail(host string, c *cfH3Conn, err error) {
 			s.down = map[string]time.Time{}
 		}
 		s.down[key] = time.Now().Add(h3RetryAfter)
-		logf("DIRECT H3  %s request FAIL %v -> HTTP/2 for %v", host, err, h3RetryAfter)
+		xlog("Info", 0, "transport/internet/h3", "QUIC request to %s failed > %v, using HTTP/2 for %v", host, err, h3RetryAfter)
 	}
 }
 
