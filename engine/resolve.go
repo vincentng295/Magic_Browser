@@ -49,14 +49,15 @@ func sysResolver() *net.Resolver {
 }
 
 // forcedAddr: the IP to connect to for the Worker / Cloudflare. A literal is returned as is; a domain is
-// resolved (IPv4) via the system DNS and cached for a minute.
+// resolved (IPv4) via the system DNS once and then pinned for the life of the engine: it is never looked up again
+// (not on expiry, not after a failed dial) until the browser is closed or the connection is restarted.
 func (e *core) forcedAddr(ctx context.Context) (string, error) {
 	if net.ParseIP(e.forcedIP) != nil {
 		return e.forcedIP, nil
 	}
 	e.fmu.Lock()
 	defer e.fmu.Unlock()
-	if e.fip != "" && time.Now().Before(e.fexp) {
+	if e.fip != "" {
 		return e.fip, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -68,18 +69,12 @@ func (e *core) forcedAddr(ctx context.Context) (string, error) {
 	if len(ips) == 0 {
 		return "", fmt.Errorf("resolve %s: no A record", e.forcedIP)
 	}
-	e.fip, e.fexp = ips[0].String(), time.Now().Add(time.Minute)
+	e.fip = ips[0].String()
 	if !isCF(net.ParseIP(e.fip)) {
 		xlog("Warning", 0, "app/dns", "%s resolves to %s, which is not a Cloudflare address: the Worker will not be reachable there", e.forcedIP, e.fip)
 	}
-	xlog("Info", 0, "app/dns", "forced host %s -> %s", e.forcedIP, e.fip)
+	xlog("Info", 0, "app/dns", "forced host %s -> %s (pinned until the connection is restarted)", e.forcedIP, e.fip)
 	return e.fip, nil
-}
-
-func (e *core) dropForced() {
-	e.fmu.Lock()
-	e.fip = ""
-	e.fmu.Unlock()
 }
 
 // dialForced: TCP to the forced IP (or the resolved domain) on the given port.
@@ -88,9 +83,5 @@ func (e *core) dialForced(ctx context.Context, port string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(ip, port))
-	if err != nil {
-		e.dropForced() // the address may have changed: resolve again next time
-	}
-	return c, err
+	return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(ip, port))
 }
