@@ -29,7 +29,11 @@ func stripHop(h http.Header) {
 
 // scrub: removes "Android WebView" fingerprints (Google blocks sign-in from embedded WebViews).
 func scrub(h http.Header) {
-	h.Del("X-Requested-With")
+	// WebView stamps X-Requested-With: <app package>, which is the fingerprint to hide. A page's own XHR sends
+	// "XMLHttpRequest" and sites rely on it (GitHub's include-fragment endpoints answer 406 without it), so keep that.
+	if !strings.EqualFold(strings.TrimSpace(h.Get("X-Requested-With")), "XMLHttpRequest") {
+		h.Del("X-Requested-With")
+	}
 	h.Del("Sec-Ch-Ua")
 	h.Del("Sec-Ch-Ua-Full-Version-List")
 }

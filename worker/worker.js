@@ -32,7 +32,7 @@ const SECRET = ''
 
 // Headers that reveal "WebView" / proxy traces: Google uses them to block sign-in
 const DROP_HEADERS = [
-  'x-original-host', 'x-requested-with', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip',
+  'x-original-host', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip',
   'sec-ch-ua', 'sec-ch-ua-full-version-list',
 ]
 
@@ -184,6 +184,8 @@ async function handleProxy(request, url) {
 
   const headers = new Headers(request.headers)
   for (const h of DROP_HEADERS) headers.delete(h)
+  // Drop the WebView package fingerprint but keep a page's own "XMLHttpRequest" (GitHub fragments return 406 without it)
+  if ((headers.get('x-requested-with') || '').trim().toLowerCase() !== 'xmlhttprequest') headers.delete('x-requested-with')
 
   try {
     // ---- WebSocket: fetch() the target URL with Upgrade, return the 101 response directly (it has .webSocket) ----
