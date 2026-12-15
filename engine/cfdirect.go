@@ -375,7 +375,7 @@ func (e *core) forwardDirect(w http.ResponseWriter, r *http.Request, hostport st
 	out.Host = host
 
 	t0 := time.Now()
-	resp, err := e.dt.RoundTrip(out)
+	resp, err := e.directRoundTrip(out, host)
 	if err != nil {
 		logf("DIRECT %-7s %s%s FAIL %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
 		http.Error(w, e.pageErr(host, err), 502)

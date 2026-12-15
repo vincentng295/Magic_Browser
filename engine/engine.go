@@ -36,6 +36,7 @@ type core struct {
 	ca                          *localCA
 	rt                          *http.Transport
 	h3                          h3State      // optional HTTP/3 to the Worker (h3.go)
+	cfh3                        cfH3State    // optional HTTP/3 to Cloudflare sites in Blind mode (cfh3.go)
 	h3Tunnels                   atomic.Int32 // open Blind tunnels over HTTP/3
 	h3NoTunnel                  atomic.Int64 // unix nanos: no HTTP/3 tunnels before this (old worker.js)
 	ln                          net.Listener
@@ -149,6 +150,7 @@ func Stop() {
 		cur.ln.Close()
 		cur.rt.CloseIdleConnections()
 		cur.h3Close()
+		cur.cfH3Close()
 		cur.dt.CloseIdleConnections()
 		cur.lt.CloseIdleConnections()
 		cur.dohc.CloseIdleConnections()
