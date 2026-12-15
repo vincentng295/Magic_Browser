@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -71,11 +70,7 @@ func (e *core) dialH3(ctx context.Context) (*quic.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	ip, err := e.forcedAddr(ctx)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := quic.DialAddr(ctx, net.JoinHostPort(ip, "443"), &tls.Config{
+	conn, err := e.dialQUIC(ctx, &tls.Config{
 		ServerName:                     e.workerHost,
 		MinVersion:                     tls.VersionTLS13,
 		NextProtos:                     []string{http3.NextProtoH3},

@@ -263,12 +263,8 @@ func (e *core) vpnDial(host string, port int) (net.Conn, string, error) {
 		} else if info.cf {
 			// Cloudflare routes by SNI / Host, so any Cloudflare IP serves any Cloudflare site: use the pinned static IP.
 			fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
-			fip, ferr := e.forcedAddr(fctx)
-			fcancel()
-			if ferr != nil {
-				return nil, "cloudflare", ferr
-			}
-			c, err := direct(net.JoinHostPort(fip, ps))
+			defer fcancel()
+			c, err := e.dialPinned(fctx, ps, tcpDial) // Happy Eyeballs over the pinned IPv6 / IPv4 addresses
 			return c, "cloudflare", err
 		}
 	}

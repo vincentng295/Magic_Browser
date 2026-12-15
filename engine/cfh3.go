@@ -74,10 +74,6 @@ func (e *core) cfH3Client(host string) (*cfH3Conn, error) {
 }
 
 func (e *core) dialCFH3(ctx context.Context, host string) (*quic.Conn, error) {
-	ip, err := e.forcedAddr(ctx)
-	if err != nil {
-		return nil, err
-	}
 	for attempt := 0; attempt < 2; attempt++ {
 		info, err := e.classify(ctx, host)
 		if err != nil {
@@ -86,7 +82,7 @@ func (e *core) dialCFH3(ctx context.Context, host string) (*quic.Conn, error) {
 		if len(info.ech) == 0 {
 			return nil, fmt.Errorf("%s publishes no ECH config (refused: its name would leak)", host)
 		}
-		conn, err := quic.DialAddr(ctx, net.JoinHostPort(ip, "443"), &tls.Config{
+		conn, err := e.dialQUIC(ctx, &tls.Config{
 			ServerName:                     host,
 			MinVersion:                     tls.VersionTLS13,
 			NextProtos:                     []string{http3.NextProtoH3},

@@ -291,6 +291,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	// LAN goes straight out. So does plain HTTP / ws to a Cloudflare site, which the Worker is not allowed to dial.
 	local := IsLocalHost(host)
 	direct := ""
+	cfPort := "" // set: dial the pinned Cloudflare addresses on this port (Happy Eyeballs)
 	if local {
 		direct = target
 	} else if cfWebPorts[port] && (!connect || port == "80") {
@@ -299,15 +300,15 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		ccancel()
 		if cerr == nil && info.cf {
 			fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
-			if ip, ferr := e.forcedAddr(fctx); ferr == nil {
-				direct = net.JoinHostPort(ip, port)
+			if _, ferr := e.pinnedAddrs(fctx); ferr == nil {
+				cfPort = port
 			}
 			fcancel()
 		}
 	}
 
 	route, outComp := "worker", "proxy/worker/outbound"
-	if direct != "" {
+	if direct != "" || cfPort != "" {
 		route, outComp = "direct", "proxy/freedom"
 	}
 	accessf(c.RemoteAddr(), "tcp:"+target, "http-in", route)
@@ -318,6 +319,8 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	var err error
 	if direct != "" {
 		up, err = e.dialLocal(ctx, direct)
+	} else if cfPort != "" {
+		up, err = e.dialPinned(ctx, cfPort, e.dialLocal)
 	} else {
 		up, err = e.openTunnel(ctx, host, port)
 	}
@@ -330,8 +333,8 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	defer up.Close()
 	tOpen := time.Now()
-	if direct != "" {
-		xlog("Info", sid, "proxy/freedom", "connection opened to tcp:%s (%dms)", direct, tOpen.Sub(t0).Milliseconds())
+	if direct != "" || cfPort != "" {
+		xlog("Info", sid, "proxy/freedom", "connection opened to tcp:%s (%dms)", target, tOpen.Sub(t0).Milliseconds())
 	} else {
 		proto := "websocket"
 		if _, ok := up.(*h3Tunnel); ok {
