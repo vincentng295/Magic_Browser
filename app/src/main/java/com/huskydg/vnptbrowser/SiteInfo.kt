@@ -115,6 +115,17 @@ class SiteInfoSheet(
         root.addView(sheetDivider())
         root.addView(line(R.drawable.ic_cookie, ctx.getString(R.string.site_cookies),
             ctx.getString(if (store.thirdPartyCookies) R.string.cookies_3p_allowed else R.string.cookies_3p_blocked)) { showCookies() })
+        // web notifications: the site's decision; tapping flips Allowed -> Blocked -> Ask again
+        val nh = host.removePrefix("www.")
+        if (url.startsWith("http")) {
+            val ns = store.notifState(nh)
+            root.addView(sheetDivider())
+            root.addView(line(R.drawable.ic_notifications, ctx.getString(R.string.site_notifications),
+                ctx.getString(when (ns) { "granted" -> R.string.notif_allowed; "denied" -> R.string.notif_blocked; else -> R.string.notif_ask })) {
+                store.setNotif(nh, when (ns) { "granted" -> false; "denied" -> null; else -> true })
+                showMain()
+            })
+        }
         lastVisit()?.let { ts ->
             root.addView(sheetDivider())
             root.addView(line(R.drawable.ic_history,

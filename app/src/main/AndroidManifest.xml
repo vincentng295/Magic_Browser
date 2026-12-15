@@ -56,6 +56,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout" />
         <activity android:name=".ProfilePickerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />
+        <receiver android:name=".WebNotifyDismiss" android:exported="false" />
         <service android:name=".VpnModeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local SOCKS5 relay for the Magic V2Ray VPN session (VPN Mode)" />

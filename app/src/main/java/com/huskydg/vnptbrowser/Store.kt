@@ -140,6 +140,20 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     /** The blocker applies to pages of this URL. */
     fun adblockOn(pageUrl: String) = adblock && !adAllowedSite(hostName(pageUrl).removePrefix("www."))
 
+    /** Web notifications (see WebNotify): per-site decision of the user, kept in this profile only. */
+    private fun hostSet(k: String) = sp.getString(k, "")!!.split(",").filter { it.isNotEmpty() }.toSet()
+    /** "granted", "denied" or "default" (not asked yet). */
+    fun notifState(host: String) = when (host) {
+        in hostSet("notifallow") -> "granted"
+        in hostSet("notifdeny") -> "denied"
+        else -> "default"
+    }
+    fun setNotif(host: String, granted: Boolean?) {
+        val a = hostSet("notifallow") - host; val d = hostSet("notifdeny") - host
+        sp.edit().putString("notifallow", (if (granted == true) a + host else a).joinToString(","))
+            .putString("notifdeny", (if (granted == false) d + host else d).joinToString(",")).apply()
+    }
+
     /** Third-party cookies in WebView (off by default, like Chrome's "blocked"). */
     var thirdPartyCookies: Boolean
         get() = rd("cookies3p").getBoolean("cookies3p", false)

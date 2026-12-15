@@ -350,4 +350,10 @@
     <string name="us_imported">Imported: %1$d, failed: %2$d</string>
     <string name="us_unsupported_api">These features are not supported</string>
     <string name="field_http3">HTTP/3 (QUIC), falls back to TCP</string>
+    <string name="perm_notify">%1$s wants to send you notifications</string>
+    <string name="web_notify_channel">Website notifications</string>
+    <string name="site_notifications">Notifications</string>
+    <string name="notif_allowed">Allowed (tap to block)</string>
+    <string name="notif_blocked">Blocked (tap to ask again)</string>
+    <string name="notif_ask">Ask when the site wants to notify (tap to allow)</string>
 </resources>

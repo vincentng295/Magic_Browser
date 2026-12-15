@@ -82,6 +82,7 @@ class Tab(val web: WebView) {
     var cth: androidx.webkit.ScriptHandler? = null
     var ubo: androidx.webkit.ScriptHandler? = null
     var bgp: androidx.webkit.ScriptHandler? = null
+    var wn: androidx.webkit.ScriptHandler? = null
     var userScripts: List<androidx.webkit.ScriptHandler> = emptyList()
     /** Isolated tab ("Tab độc lập"): name of its temporary WebView profile (own cookies/storage/cache), null for normal tabs. */
     var profile: String? = null
@@ -490,6 +491,8 @@ open class MainActivity : AppCompatActivity() {
         installUbo(tab)
         w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it; askNotifications() }, BgPlay.bridgeName)
         installBgPlay(tab)
+        w.addJavascriptInterface(WebNotifyBridge(applicationContext, this::class.java, tab, { store }, { h, cb -> askWebNotify(h, cb) }, getString(R.string.web_notify_channel)), WebNotify.bridgeName)
+        installWebNotify(tab)
         installUserScripts(tab, UserScriptRepo(this).injections())
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
@@ -945,6 +948,27 @@ open class MainActivity : AppCompatActivity() {
         t.bgp?.remove(); t.bgp = null
         if (!store.bgPlay || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         t.bgp = WebViewCompat.addDocumentStartJavaScript(t.web, BgPlay.script, setOf("*"))
+    }
+
+    /** Web notifications (see WebNotify): Notification API for pages, one question per site. */
+    private fun installWebNotify(t: Tab) {
+        t.wn?.remove(); t.wn = null
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.wn = WebViewCompat.addDocumentStartJavaScript(t.web, WebNotify.script, setOf("*"))
+    }
+
+    private fun askWebNotify(host: String, cb: (Boolean) -> Unit) {
+        // Android 13+ also needs the system permission; below that the site's answer is all there is
+        val perms = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+        askPermission(getString(R.string.perm_notify, host), perms, false, cb)
+    }
+
+    /** A web notification was tapped: bring its tab back and fire the page's onclick. */
+    private fun openWebNotify(i: Intent) {
+        val (tab, js) = WebNotify.owners.remove(i.getIntExtra(WebNotify.EXTRA_ID, 0)) ?: return
+        if (tab !in tabs) return
+        select(tab)
+        tab.web.evaluateJavascript("window.__mbNotifyEvent&&__mbNotifyEvent($js,'click')", null)
     }
 
     private fun installUserScripts(t: Tab, scripts: List<String>) {
@@ -2126,6 +2150,7 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == WebNotify.ACTION) { openWebNotify(intent); return }
         if (SecondWindow.active) { SecondWindow.accept(intent); return }
         if (intent.getBooleanExtra(EXTRA_SHOW_PROFILES, false)) { setIntent(intent); return }
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
