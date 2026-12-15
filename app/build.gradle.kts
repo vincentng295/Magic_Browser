@@ -9,8 +9,8 @@ android {
         applicationId = "com.huskydg.vnptbrowser"
         minSdk = 24
         targetSdk = 37
-        versionCode = 5
-        versionName = "5.0"
+        versionCode = 6
+        versionName = "6.0"
     }
     signingConfigs {
         val ksFile = System.getenv("MV_KEYSTORE_FILE")
