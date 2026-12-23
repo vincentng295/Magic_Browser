@@ -105,6 +105,14 @@ object BgPlay {
  * Chromium then pauses video (whatever the page's own JS thinks). While background playback is on, keep it "visible".
  */
 class BgWebView(ctx: Context) : android.webkit.WebView(ctx) {
+    /** Set to add "Search in new tab" to the text selection toolbar. */
+    var onSearch: ((String) -> Unit)? = null
+
+    override fun startActionMode(callback: android.view.ActionMode.Callback, type: Int): android.view.ActionMode? {
+        val search = onSearch
+        return super.startActionMode(if (search == null) callback else SelectionMenu(this, callback, search), type)
+    }
+
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(if (BgPlay.enabled) android.view.View.VISIBLE else visibility)
     }

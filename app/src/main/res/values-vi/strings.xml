@@ -361,4 +361,17 @@
     <string name="dl_notif_done">Đã tải xong</string>
     <string name="dl_threads">Số luồng tải: %1$d</string>
     <string name="dl_threads_title">Số luồng cho mỗi tệp</string>
+    <string name="lp_new_tab">Mở trong tab mới</string>
+    <string name="lp_background_tab">Mở trong tab nền</string>
+    <string name="lp_isolated_tab">Mở trong tab độc lập</string>
+    <string name="lp_external">Mở bằng ứng dụng khác</string>
+    <string name="lp_copy_text">Sao chép văn bản liên kết</string>
+    <string name="lp_download_link">Tải liên kết xuống</string>
+    <string name="lp_share_link">Chia sẻ liên kết</string>
+    <string name="lp_open_image">Mở hình ảnh trong tab mới</string>
+    <string name="lp_download_image">Tải hình ảnh xuống</string>
+    <string name="lp_copy_image">Sao chép địa chỉ hình ảnh</string>
+    <string name="lp_copied">Đã sao chép</string>
+    <string name="lp_opened_background">Đã mở trong tab nền</string>
+    <string name="lp_search_tab">Tìm trong tab mới</string>
 </resources>

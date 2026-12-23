@@ -361,4 +361,17 @@
     <string name="dl_notif_done">Download complete</string>
     <string name="dl_threads">Download threads: %1$d</string>
     <string name="dl_threads_title">Threads per download</string>
+    <string name="lp_new_tab">Open in new tab</string>
+    <string name="lp_background_tab">Open in background tab</string>
+    <string name="lp_isolated_tab">Open in isolated tab</string>
+    <string name="lp_external">Open in another app</string>
+    <string name="lp_copy_text">Copy link text</string>
+    <string name="lp_download_link">Download link</string>
+    <string name="lp_share_link">Share link</string>
+    <string name="lp_open_image">Open image in new tab</string>
+    <string name="lp_download_image">Download image</string>
+    <string name="lp_copy_image">Copy image address</string>
+    <string name="lp_copied">Copied</string>
+    <string name="lp_opened_background">Opened in background</string>
+    <string name="lp_search_tab">Search in new tab</string>
 </resources>

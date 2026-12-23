@@ -649,11 +649,27 @@ open class MainActivity : AppCompatActivity() {
             }
         }
         w.setDownloadListener { u, ua, cd, mime, _ -> download(u, ua, cd, mime, tab) }
+        LongPress(this, !webApp, tab.profile == null && isolatedSupported(), longPressHost).install(tab)
+        if (!webApp) (w as BgWebView).onSearch = { q -> openFromPage(normalize(q), tab, false) }
 
         tabs.add(tab)
         select(tab)
         if (load) { if (url == null) loadNewTabPage(tab) else w.loadUrl(url) }
         return tab
+    }
+
+    /** New tab opened from [from]: an isolated tab's links stay in its temporary profile. */
+    private fun openFromPage(url: String, from: Tab, background: Boolean) {
+        newTab(url, parent = from)
+        if (background && from in tabs) { select(from); toast(getString(R.string.lp_opened_background)) }
+    }
+
+    private val longPressHost = object : LongPress.Host {
+        override fun openInNewTab(url: String, from: Tab, background: Boolean) = openFromPage(url, from, background)
+        override fun openIsolated(url: String) {
+            try { newTab(url, isolated = true) } catch (e: Exception) { toast(getString(R.string.isolated_unsupported)) }
+        }
+        override fun downloadUrl(url: String, from: Tab) = download(url, from.web.settings.userAgentString, null, null, from)
     }
 
     private fun isNewTabUrl(u: String) = u.isBlank() || u.startsWith("data:") || u == "about:blank"

@@ -18,6 +18,11 @@
     <!-- Android 11+ package visibility: lets us see and start Magic V2Ray -->
     <queries>
         <package android:name="com.huskydg.magicv2ray" />
+        <!-- Text selection toolbar: list Translate / Define / "Ask ..." entries of other apps -->
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
     </queries>
     <application
         android:label="@string/app_name"
