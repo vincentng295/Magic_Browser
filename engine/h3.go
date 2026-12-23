@@ -25,6 +25,9 @@ var useH3 atomic.Bool
 // SetHTTP3: try HTTP/3 first (Compat requests and Blind tunnels). Safe to call at any time.
 func SetHTTP3(on bool) { useH3.Store(on) }
 
+// h3On: the decoy only covers TCP, so a decoy name turns HTTP/3 off.
+func (e *core) h3On() bool { return useH3.Load() && decoyName(e.forcedIP) == "" }
+
 const (
 	h3DialTimeout = 4 * time.Second
 	h3RetryAfter  = 3 * time.Minute
@@ -131,7 +134,7 @@ func replayable(r *http.Request) bool {
 // workerRoundTrip sends a Compat request to the Worker: HTTP/3 if enabled and reachable, else HTTP/2 (or 1.1).
 // A request that already went out over HTTP/3 and failed is only repeated if it is replayable.
 func (e *core) workerRoundTrip(r *http.Request) (*http.Response, error) {
-	if !useH3.Load() {
+	if !e.h3On() {
 		return e.rt.RoundTrip(r)
 	}
 	cc, err := e.h3Client()

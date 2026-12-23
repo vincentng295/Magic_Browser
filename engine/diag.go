@@ -94,7 +94,7 @@ func Diagnose() string {
 		return clip(string(body), 140), nil
 	})
 
-	if useH3.Load() && !failed {
+	if e.h3On() && !failed {
 		// optional: a failure here only means HTTP/2 (Compat) or WebSocket (Blind) is used
 		t := time.Now()
 		if info, err := e.h3Health(ctx); err != nil {

@@ -203,7 +203,11 @@ func (e *core) dialPinned(ctx context.Context, port string, dial func(context.Co
 	for i, a := range addrs {
 		l[i] = net.JoinHostPort(a, port)
 	}
-	return race(ctx, l, dial, func(c net.Conn) { c.Close() })
+	c, err := race(ctx, l, dial, func(c net.Conn) { c.Close() })
+	if err == nil && port == "443" {
+		c = e.withDecoy(c)
+	}
+	return c, err
 }
 
 func tcpDial(ctx context.Context, addr string) (net.Conn, error) {

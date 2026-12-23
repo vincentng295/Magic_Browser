@@ -26,7 +26,7 @@ const (
 
 // openTunnel connects to host:port through the Worker: HTTP/3 if enabled and usable, else WebSocket over TCP.
 func (e *core) openTunnel(ctx context.Context, host, port string) (net.Conn, error) {
-	if useH3.Load() && time.Now().UnixNano() >= e.h3NoTunnel.Load() {
+	if e.h3On() && time.Now().UnixNano() >= e.h3NoTunnel.Load() {
 		if e.h3Tunnels.Add(1) <= h3MaxTunnels {
 			t, err := e.dialH3Tunnel(ctx, host, port)
 			if err == nil {

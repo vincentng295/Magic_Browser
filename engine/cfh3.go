@@ -141,7 +141,7 @@ func (e *core) cfH3Close() {
 // directRoundTrip sends r to a Cloudflare site: HTTP/3 if enabled and reachable, else HTTP/2 (or 1.1).
 // A request that already went out over HTTP/3 and failed is only repeated if it is replayable.
 func (e *core) directRoundTrip(r *http.Request, host string) (*http.Response, error) {
-	if !useH3.Load() {
+	if !e.h3On() {
 		return e.dt.RoundTrip(r)
 	}
 	h, _, err := net.SplitHostPort(r.URL.Host)
