@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Downloads: progress notification, the process stays alive until they finish -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Background playback of videos/audio -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Android 11+ package visibility: lets us see and start Magic V2Ray -->
@@ -61,6 +63,8 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local SOCKS5 relay for the Magic V2Ray VPN session (VPN Mode)" />
         </service>
+        <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".DownloadServiceW2" android:exported="false" android:process=":w2" android:foregroundServiceType="dataSync" />
         <service android:name=".BgPlayService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

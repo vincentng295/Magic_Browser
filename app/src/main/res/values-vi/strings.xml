@@ -356,4 +356,9 @@
     <string name="notif_allowed">Đã cho phép (chạm để chặn)</string>
     <string name="notif_blocked">Đã chặn (chạm để hỏi lại)</string>
     <string name="notif_ask">Hỏi khi trang web muốn gửi thông báo (chạm để cho phép)</string>
+    <string name="dl_parts">%1$d luồng</string>
+    <string name="dl_notif_summary">Đang tải: %1$d tệp</string>
+    <string name="dl_notif_done">Đã tải xong</string>
+    <string name="dl_threads">Số luồng tải: %1$d</string>
+    <string name="dl_threads_title">Số luồng cho mỗi tệp</string>
 </resources>

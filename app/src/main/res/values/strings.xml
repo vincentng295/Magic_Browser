@@ -356,4 +356,9 @@
     <string name="notif_allowed">Allowed (tap to block)</string>
     <string name="notif_blocked">Blocked (tap to ask again)</string>
     <string name="notif_ask">Ask when the site wants to notify (tap to allow)</string>
+    <string name="dl_parts">%1$d parts</string>
+    <string name="dl_notif_summary">Downloading files: %1$d</string>
+    <string name="dl_notif_done">Download complete</string>
+    <string name="dl_threads">Download threads: %1$d</string>
+    <string name="dl_threads_title">Threads per download</string>
 </resources>

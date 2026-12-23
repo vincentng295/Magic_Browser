@@ -47,7 +47,7 @@ class VpnModeService : Service() {
 
     private fun shutdown() {
         try { Engine.stopVPN() } catch (_: Throwable) {}
-        if (!MainActivity.alive) try { Engine.stop() } catch (_: Throwable) {} // nothing else uses the engine now
+        if (!MainActivity.alive && !Downloads.active()) try { Engine.stop() } catch (_: Throwable) {} // nothing else uses the engine now
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

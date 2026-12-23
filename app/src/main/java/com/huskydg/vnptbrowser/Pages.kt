@@ -585,13 +585,24 @@ class DownloadsPage(ui: Ui, private val store: Store, private val host: PageHost
 
     private fun showHeader() {
         val gear = ui.iconBtn(R.drawable.ic_settings, ctx.getString(R.string.settings)) { v ->
-            ui.menu(v, listOf(ctx.getString(R.string.clear_list) to { store.clearDownloads(); refresh() }))
+            ui.menu(v, listOf(
+                ctx.getString(R.string.dl_threads, store.dlThreads) to { chooseThreads() },
+                ctx.getString(R.string.clear_list) to { store.clearDownloads(); refresh() }))
         }
         setHeader(ui.header(ctx.getString(R.string.page_downloads), null, listOf(
             gear,
             ui.iconBtn(R.drawable.ic_search, ctx.getString(R.string.search)) { startSearch() },
             ui.iconBtn(R.drawable.ic_close, ctx.getString(R.string.close)) { host.close() }
         )))
+    }
+
+    private fun chooseThreads() {
+        val values = intArrayOf(1, 2, 4, 8, 16)
+        MaterialAlertDialogBuilder(ctx).setTitle(R.string.dl_threads_title)
+            .setSingleChoiceItems(values.map { it.toString() }.toTypedArray(), values.indexOf(store.dlThreads)) { dlg, i ->
+                store.dlThreads = values[i]; dlg.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun startSearch() {

@@ -87,6 +87,10 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var workerSecret: String
         get() = rc("secret").getString("secret", "")!!
         set(v) = sp.edit().putString("secret", v).apply()
+    /** Parallel connections per download (1 = off). */
+    var dlThreads: Int
+        get() = rd("dl_threads").getInt("dl_threads", 4)
+        set(v) = sp.edit().putInt("dl_threads", v).apply()
     var home: String
         get() = rd("home").getString("home", HOME_DEFAULT)!!.let { if (it == "https://example.com") HOME_DEFAULT else it }
         set(v) = sp.edit().putString("home", v).apply()

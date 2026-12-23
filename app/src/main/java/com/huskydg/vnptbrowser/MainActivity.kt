@@ -108,13 +108,6 @@ private const val ISO_SUB = 0xFF9A9A9A.toInt()
 
 private class Sug(val icon: Int, val title: String, val sub: String?, val target: String)
 
-class Dl(val name: String) {
-    @Volatile var done = 0L
-    @Volatile var total = -1L
-    @Volatile var state = 0 // 0 loading, 1 done, 2 error
-    @Volatile var cancelled = false
-}
-
 open class MainActivity : AppCompatActivity() {
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
@@ -124,6 +117,7 @@ open class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val ACTION_SHOW_DOWNLOADS = "com.huskydg.vnptbrowser.action.SHOW_DOWNLOADS"
         const val ACTION_STOP_VPN = "com.huskydg.vnptbrowser.action.STOP_VPN"
         private const val EXTRA_SHOW_PROFILES = "show_profiles"
         /** Browser + web app windows living in this process; they share the engine, cookies and filters. */
@@ -180,7 +174,7 @@ open class MainActivity : AppCompatActivity() {
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var permCb: ((Map<String, Boolean>) -> Unit)? = null
-    private val running = mutableListOf<Dl>()
+    private var wantDownloads = false // a download notification was tapped
 
     private val fileLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
@@ -313,8 +307,9 @@ open class MainActivity : AppCompatActivity() {
         // was ready, and the WebView browser process idled with no WebView -> native SIGTRAP after ~10 s.
         if (tabs.isEmpty()) newTab(null)
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
-        startEngine(reuse = Engine.vpnActive() || (instances.size > 1 && Engine.proxyPort() != 0L)) // another window already runs it
+        startEngine(reuse = Engine.vpnActive() || ((instances.size > 1 || Downloads.active()) && Engine.proxyPort() != 0L)) // already running
         takeLink(intent)
+        if (intent.action == ACTION_SHOW_DOWNLOADS) wantDownloads = true
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
         if (!store.welcomed && !SecondWindow.active && !webApp) showWelcome()
     }
@@ -366,6 +361,7 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private fun openLink() {
+        if (wantDownloads && ready && !locked() && !pickerOpen) { wantDownloads = false; showDownloads() }
         val u = linkUrl ?: return
         if (!ready || locked() || pickerOpen) return
         linkUrl = null
@@ -1343,8 +1339,8 @@ open class MainActivity : AppCompatActivity() {
             } catch (ex: Exception) { /* already gone or not ours: still drop it from the list */ }
             store.removeDownload(e.url)
         }
-        override fun running(): List<Dl> = this@MainActivity.running.toList()
-        override fun cancel(d: Dl) { d.cancelled = true; this@MainActivity.running.remove(d) }
+        override fun running(): List<Dl> = Downloads.list.toList()
+        override fun cancel(d: Dl) = Downloads.cancel(this@MainActivity, d)
         override fun bookmarksChanged() = updateStar()
         override fun toast(m: String) = this@MainActivity.toast(m)
     }
@@ -2092,45 +2088,14 @@ open class MainActivity : AppCompatActivity() {
         if (u.startsWith("data:")) { downloadData(u, cd, mime, tab); return }
         if (!u.startsWith("http")) { toast(getString(R.string.dl_unsupported)); return }
         val name = URLUtil.guessFileName(u, cd, mime)
-        val d = Dl(name); running.add(d)
+        val d = Dl(name)
+        val jar = tab?.cookies ?: CookieManager.getInstance()
+        val request = DlRequest(u, mime, ua, { jar.getCookie(it) }, javaProxy(), caCert?.let { trustOurCa() }, store.dlThreads)
+        askNotifications()
+        Downloads.add(this, d)
         toast(getString(R.string.dl_started, name))
-        Executors.newSingleThreadExecutor().execute {
-            try {
-                val conn = URL(u).openConnection(javaProxy()) as HttpURLConnection
-                if (conn is HttpsURLConnection && caCert != null) conn.sslSocketFactory = trustOurCa()
-                ua?.let { conn.setRequestProperty("User-Agent", it) }
-                (tab?.cookies ?: CookieManager.getInstance()).getCookie(u)?.let { conn.setRequestProperty("Cookie", it) }
-                conn.connectTimeout = 20000
-                if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
-                d.total = conn.contentLengthLong
-                val out: java.io.OutputStream; val saved: String
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val v = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mime ?: "application/octet-stream")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    }
-                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
-                    out = contentResolver.openOutputStream(uri)!!; saved = uri.toString()
-                } else {
-                    val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
-                    out = f.outputStream(); saved = Uri.fromFile(f).toString()
-                }
-                val buf = ByteArray(32 * 1024)
-                conn.inputStream.use { ins -> out.use { o ->
-                    while (true) {
-                        if (d.cancelled) throw java.io.IOException("cancelled")
-                        val n = ins.read(buf); if (n < 0) break; o.write(buf, 0, n); d.done += n
-                    }
-                } }
-                d.state = 1
-                store.addDownload(name, saved, d.done, hostName(u))
-                runOnUiThread { running.remove(d); toast(getString(R.string.dl_done, name)) }
-            } catch (e: Exception) {
-                d.state = 2
-                if (!d.cancelled) runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
-            }
-        }
+        val keeper = store; val source = hostName(u)
+        Downloads.fetch(this, d, request) { saved -> keeper.addDownload(name, saved, d.done, source) }
     }
 
     /** Creates the target file in Downloads. Returns the stream and the uri/path that goes into the download list. */
@@ -2156,7 +2121,9 @@ open class MainActivity : AppCompatActivity() {
         val b64 = meta.endsWith(";base64")
         val type = meta.removeSuffix(";base64").substringBefore(';').ifEmpty { mime?.ifEmpty { null } ?: "text/plain" }
         val name = URLUtil.guessFileName("download", cd, type)
-        val d = Dl(name); running.add(d)
+        val d = Dl(name)
+        askNotifications()
+        Downloads.add(this, d)
         toast(getString(R.string.dl_started, name))
         Executors.newSingleThreadExecutor().execute {
             try {
@@ -2165,12 +2132,11 @@ open class MainActivity : AppCompatActivity() {
                 d.total = bytes.size.toLong()
                 val (out, saved) = openDownloadOut(name, type)
                 out.use { it.write(bytes) }
-                d.done = bytes.size.toLong(); d.state = 1
+                d.done = bytes.size.toLong()
                 store.addDownload(name, saved, d.done, tab?.url?.let { hostName(it) } ?: "")
-                runOnUiThread { running.remove(d); toast(getString(R.string.dl_done, name)) }
+                Downloads.finish(applicationContext, d, null, saved, type)
             } catch (e: Exception) {
-                d.state = 2
-                runOnUiThread { toast(getString(R.string.dl_failed, e.message)) }
+                Downloads.finish(applicationContext, d, e.message)
             }
         }
     }
@@ -2194,17 +2160,12 @@ B.chunk(t,d.substring(d.indexOf(',')+1));}B.end(t);}catch(e){B.fail(t,String(e&&
     private inner class BlobBridge {
         val jobs = java.util.concurrent.ConcurrentHashMap<String, BlobJob>()
 
-        private fun drop(t: String, j: BlobJob, error: String?) {
-            jobs.remove(t)
+        fun drop(t: String, j: BlobJob, error: String?) {
+            if (jobs.remove(t) == null) return
             try { j.out?.close() } catch (_: Exception) {}
             val d = j.dl
-            if (d != null) {
-                d.state = if (error == null) 1 else 2
-                runOnUiThread {
-                    running.remove(d)
-                    if (error == null) toast(getString(R.string.dl_done, j.name)) else if (!d.cancelled) toast(getString(R.string.dl_failed, error))
-                }
-            } else if (error != null) runOnUiThread { toast(getString(R.string.dl_failed, error)) }
+            if (d != null) Downloads.finish(applicationContext, d, error, j.saved.takeIf { error == null }, j.mime)
+            else if (error != null) runOnUiThread { toast(getString(R.string.dl_failed, error)) }
         }
 
         @android.webkit.JavascriptInterface fun begin(t: String, type: String, size: Long) {
@@ -2215,7 +2176,7 @@ B.chunk(t,d.substring(d.indexOf(',')+1));}B.end(t);}catch(e){B.fail(t,String(e&&
                 val (o, saved) = openDownloadOut(j.name, mt)
                 j.out = o; j.saved = saved
                 val d = Dl(j.name).also { it.total = size }; j.dl = d
-                runOnUiThread { running.add(d); toast(getString(R.string.dl_started, j.name)) }
+                runOnUiThread { askNotifications(); Downloads.add(this@MainActivity, d); toast(getString(R.string.dl_started, j.name)) }
             } catch (e: Exception) { drop(t, j, e.message) }
         }
 
@@ -2265,6 +2226,7 @@ B.chunk(t,d.substring(d.indexOf(',')+1));}B.end(t);}catch(e){B.fail(t,String(e&&
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == WebNotify.ACTION) { openWebNotify(intent); return }
+        if (intent.action == ACTION_SHOW_DOWNLOADS) { wantDownloads = true; return } // shown by onResume
         if (SecondWindow.active) { SecondWindow.accept(intent); return }
         if (intent.getBooleanExtra(EXTRA_SHOW_PROFILES, false)) { setIntent(intent); return }
         if (intent.action == ACTION_STOP_VPN) { stopVpn(true); return }
@@ -2288,10 +2250,11 @@ B.chunk(t,d.substring(d.indexOf(',')+1));}B.end(t);}catch(e){B.fail(t,String(e&&
     override fun onDestroy() {
         live = false; instances.remove(this)
         if (!alive) { BgPlay.onCommand = null; BgPlay.loadArt = null; BgPlay.stop(this); AdBlock.onContentScript = null }
+        blobBridge.jobs.entries.toList().forEach { blobBridge.drop(it.key, it.value, "page closed") } // needs the page
         tabs.forEach { it.web.destroy() }
         tabs.mapNotNull { it.profile }.toSet().forEach { n -> try { ProfileStore.getInstance().deleteProfile(n) } catch (e: Exception) { } } // anything left is swept at next start
         tabs.clear()
-        if (!Engine.vpnActive() && !alive) Engine.stop() // other windows still use it; VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
+        if (!Engine.vpnActive() && !alive && !Downloads.active()) Engine.stop() // other windows still use it; VPN Mode: the engine must outlive the Activity (VpnModeService keeps the process)
         super.onDestroy()
     }
 }
