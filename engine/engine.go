@@ -28,14 +28,14 @@ type core struct {
 	mode                        int
 	host                        string
 	dohc                        *http.Client
-	dt                          *http.Transport // direct-to-Cloudflare transport (Blind mode, Cloudflare-hosted sites)
 	lt                          *http.Transport // direct to the LAN
 	cfMu                        sync.Mutex
 	cfCache                     map[string]*cfInfo
+	compatMu                    sync.Mutex
+	compat                      map[string]time.Time // Blind mode: host:port served in Compat mode until then (blindcompat.go)
 	ca                          *localCA
 	rt                          *http.Transport
 	h3                          h3State      // optional HTTP/3 to the Worker (h3.go)
-	cfh3                        cfH3State    // optional HTTP/3 to Cloudflare sites in Blind mode (cfh3.go)
 	h3Tunnels                   atomic.Int32 // open Blind tunnels over HTTP/3
 	h3NoTunnel                  atomic.Int64 // unix nanos: no HTTP/3 tunnels before this (old worker.js)
 	ln                          net.Listener
@@ -45,9 +45,6 @@ type core struct {
 	vpnURI                      string
 	ech                         []byte
 	echExp                      time.Time
-	donorMu                     sync.Mutex
-	donor                       []byte // shared Cloudflare ECHConfigList, for sites that publish none
-	donorExp                    time.Time
 }
 
 var cur *core
@@ -88,7 +85,7 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 	if mode != modeCompat && mode != modeBlind {
 		return 0, errors.New("unknown mode")
 	}
-	// The local CA is used by Compat mode, and by Blind mode for Cloudflare-hosted sites (served directly with ECH).
+	// The local CA is used by Compat mode, and by Blind mode when it falls back to Compat.
 	ca, err := loadOrCreateCA(dir)
 	if err != nil {
 		return 0, err
@@ -96,19 +93,8 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 	// DoH shares the Worker's IP, so no additional IP is exposed
 	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: forcedIP, ca: ca, mode: mode, secret: secret}
 	e.cfCache = map[string]*cfInfo{}
+	e.compat = map[string]time.Time{}
 	e.dohc = e.newDoHClient()
-	e.dt = &http.Transport{
-		ForceAttemptHTTP2:   true,
-		MaxIdleConnsPerHost: 16,
-		IdleConnTimeout:     90 * time.Second,
-		DialTLSContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-			h := addr
-			if hh, _, err := net.SplitHostPort(addr); err == nil {
-				h = hh
-			}
-			return e.dialECHHost(ctx, h, []string{"h2", "http/1.1"})
-		},
-	}
 	e.rt = &http.Transport{
 		ForceAttemptHTTP2:   true,
 		MaxIdleConnsPerHost: 16,
@@ -149,15 +135,13 @@ func Stop() {
 		cur.ln.Close()
 		cur.rt.CloseIdleConnections()
 		cur.h3Close()
-		cur.cfH3Close()
-		cur.dt.CloseIdleConnections()
 		cur.lt.CloseIdleConnections()
 		cur.dohc.CloseIdleConnections()
 		cur = nil
 	}
 }
 
-// CACertPEM: the local CA the app trusts inside its WebView (Compat mode, and Cloudflare-hosted sites in Blind mode).
+// CACertPEM: the local CA the app trusts inside its WebView (Compat mode, and Compat fallback in Blind mode).
 func CACertPEM() string {
 	if cur == nil || cur.ca == nil {
 		return ""

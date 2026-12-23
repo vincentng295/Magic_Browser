@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -274,41 +275,23 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	target := net.JoinHostPort(host, port)
 	sid := newSID()
 
-	// Cloudflare-hosted HTTPS sites cannot go through the Worker: serve them directly (pinned IP + ECH).
-	if connect && port == "443" {
-		cctx, ccancel := context.WithTimeout(context.Background(), 8*time.Second)
-		info, cerr := e.classify(cctx, host)
-		ccancel()
-		if cerr == nil && info.cf {
-			e.serveCFDirect(c, br, req.Host, host, info, sid)
-			return
-		}
-		if cerr != nil {
-			xlog("Warning", sid, "app/dns", "DNS check for %s failed > %v, using the Worker", host, cerr)
+	local := IsLocalHost(host)
+	compat := func() {
+		if connect {
+			e.serveCompatTunnel(c, br, req)
+		} else {
+			e.serveHTTP(&prefixConn{Conn: c, r: io.MultiReader(reqBytes(req), br)}, "http", req.Host)
 		}
 	}
-
-	// LAN goes straight out. So does plain HTTP / ws to a Cloudflare site, which the Worker is not allowed to dial.
-	local := IsLocalHost(host)
-	direct := ""
-	cfPort := "" // set: dial the pinned Cloudflare addresses on this port (Happy Eyeballs)
-	if local {
-		direct = target
-	} else if cfWebPorts[port] && (!connect || port == "80") {
-		cctx, ccancel := context.WithTimeout(context.Background(), 8*time.Second)
-		info, cerr := e.classify(cctx, host)
-		ccancel()
-		if cerr == nil && info.cf {
-			fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
-			if _, ferr := e.pinnedAddrs(fctx); ferr == nil {
-				cfPort = port
-			}
-			fcancel()
-		}
+	key := strings.ToLower(target)
+	if !local && e.useCompat(key) {
+		xlog("Info", sid, "app/dispatcher", "taking detour [compat] for [tcp:%s]", target)
+		compat()
+		return
 	}
 
 	route, outComp := "worker", "proxy/worker/outbound"
-	if direct != "" || cfPort != "" {
+	if local {
 		route, outComp = "direct", "proxy/freedom"
 	}
 	accessf(c.RemoteAddr(), "tcp:"+target, "http-in", route)
@@ -317,14 +300,18 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	var up io.ReadWriteCloser
 	var err error
-	if direct != "" {
-		up, err = e.dialLocal(ctx, direct)
-	} else if cfPort != "" {
-		up, err = e.dialPinned(ctx, cfPort, e.dialLocal)
+	if local {
+		up, err = e.dialLocal(ctx, target)
 	} else {
 		up, err = e.openTunnel(ctx, host, port)
 	}
 	cancel()
+	if ttl, ok := compatFallback(err, port); ok {
+		e.rememberCompat(key, ttl)
+		xlog("Warning", sid, "app/dispatcher", "tunnel to tcp:%s failed > %v, falling back to [compat]: the Worker sees this site's content", target, err)
+		compat()
+		return
+	}
 	if err != nil {
 		xlog("Info", sid, "app/proxyman/outbound", "failed to process outbound traffic > %s %s: %v (%dms)", kind, target, err, ms(t0))
 		msg := e.pageErr(host, err)
@@ -333,7 +320,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	defer up.Close()
 	tOpen := time.Now()
-	if direct != "" || cfPort != "" {
+	if local {
 		xlog("Info", sid, "proxy/freedom", "connection opened to tcp:%s (%dms)", target, tOpen.Sub(t0).Milliseconds())
 	} else {
 		proto := "websocket"

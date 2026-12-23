@@ -399,12 +399,12 @@ open class MainActivity : AppCompatActivity() {
         status.imageTintList = ColorStateList.valueOf(when (k) { 1 -> pal.primary; 2, 4 -> pal.error; 3 -> Color.rgb(0xF9, 0xA8, 0x25); else -> pal.onSurfaceVariant })
     }
 
-    /** Padlock with "!" when the current page's host is a Cloudflare site reached without ECH (Blind mode). */
+    /** Padlock with "!" when the current page's host fell back to Compat in Blind mode (the Worker sees it). */
     private fun refreshLock() {
         if (statusKind != 1 && statusKind != 3) return
         val host = try { Uri.parse(cur?.url ?: "").host } catch (e: Exception) { null }
-        val noEch = host != null && try { Engine.hostNoECH(host) } catch (e: Throwable) { false }
-        val want = if (noEch) 3 else 1
+        val compat = host != null && try { Engine.hostCompat(host) } catch (e: Throwable) { false }
+        val want = if (compat) 3 else 1
         if (want != statusKind) setStatus(want)
     }
 
@@ -2036,8 +2036,8 @@ open class MainActivity : AppCompatActivity() {
                 val existing = if (reuse) Engine.proxyPort().toInt() else 0
                 Engine.setHTTP3(store.http3)
                 val port = if (existing != 0) existing else Engine.start((if (SecondWindow.active) java.io.File(filesDir, SecondWindow.SUFFIX).apply { mkdirs() } else filesDir).absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
-                // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Cloudflare-hosted sites
-                caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for Cloudflare-hosted sites (served directly)
+                // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Compat fallback
+                caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for the Compat fallback
                 proxyPort = port
                 proxyHost = Engine.proxyHost()
                 val err = Engine.probe()
@@ -2240,7 +2240,7 @@ B.chunk(t,d.substring(d.indexOf(',')+1));}B.end(t);}catch(e){B.fail(t,String(e&&
     }
 
     /**
-     * Accepts the system's CAs and our local one. Both are needed: Compat mode (and Cloudflare sites in Blind mode)
+     * Accepts the system's CAs and our local one. Both are needed: Compat mode (and the Compat fallback in Blind mode)
      * present certificates of the local CA, other sites in Blind mode present their real certificate end to end.
      */
     private fun trustOurCa(): javax.net.ssl.SSLSocketFactory {

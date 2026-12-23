@@ -53,7 +53,7 @@
     <string name="font_size">Cỡ chữ: %1$d%%</string>
     <string name="label_connection">Kết nối</string>
     <string name="mode_compat_info">Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, nhưng chủ Worker thấy toàn bộ nội dung.</string>
-    <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Không vào được site nằm sau Cloudflare, và dễ bị Google chặn đăng nhập hơn.</string>
+    <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Site mà Worker không nối được (như site sau Cloudflare) sẽ chuyển sang Compat, khi đó Worker xem được nội dung. Dễ bị Google chặn đăng nhập hơn.</string>
     <string name="field_forced_ip">Outbound domain (để trống = hostname của Worker)</string>
     <string name="field_secret">Worker secret (Blind, tùy chọn)</string>
     <string name="settings">Cài đặt</string>
@@ -164,8 +164,8 @@
     <string name="cthulhu_new_fp_done">Sẽ tạo dấu vân tay mới khi bạn lưu</string>
     <string name="sheet_secure">Kết nối này an toàn</string>
     <string name="sheet_secure_sub">Được mã hoá qua engine. Chạm để xem chi tiết engine.</string>
-    <string name="sheet_noech">Đã kết nối, nhưng tên trang web có thể bị nhìn thấy</string>
-    <string name="sheet_noech_sub">Trang này không có ECH (chế độ Blind). Chạm để xem chi tiết.</string>
+    <string name="sheet_compat">Đã kết nối, nhưng Worker xem được nội dung trang này</string>
+    <string name="sheet_compat_sub">Đã chuyển sang Compat (chế độ Blind). Chạm để xem chi tiết.</string>
     <string name="sheet_error">Sự cố kết nối</string>
     <string name="sheet_starting">Đang khởi động engine…</string>
     <string name="site_cookies">Cookie và dữ liệu trang web</string>

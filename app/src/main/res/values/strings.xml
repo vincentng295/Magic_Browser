@@ -53,7 +53,7 @@
     <string name="font_size">Font size: %1$d%%</string>
     <string name="label_connection">Connection</string>
     <string name="mode_compat_info">Compat: the app decrypts HTTPS locally and sends it to the Worker. Google sign-in and picky sites work better, but the Worker owner sees all content.</string>
-    <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites behind Cloudflare are unreachable, and Google may block sign-in more often.</string>
+    <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites the Worker cannot connect to (such as those behind Cloudflare) fall back to Compat, so the Worker can see them. Google may block sign-in more often.</string>
     <string name="field_forced_ip">Outbound domain (empty = Worker hostname)</string>
     <string name="field_secret">Worker secret (Blind, optional)</string>
     <string name="settings">Settings</string>
@@ -164,8 +164,8 @@
     <string name="cthulhu_new_fp_done">New fingerprint will be generated when you save</string>
     <string name="sheet_secure">This connection is secure</string>
     <string name="sheet_secure_sub">Encrypted through the engine. Tap for engine details.</string>
-    <string name="sheet_noech">Connected, but the site name is visible</string>
-    <string name="sheet_noech_sub">This site has no ECH (Blind mode). Tap for details.</string>
+    <string name="sheet_compat">Connected, but the Worker can see this site</string>
+    <string name="sheet_compat_sub">Compat fallback (Blind mode). Tap for details.</string>
     <string name="sheet_error">Connection problem</string>
     <string name="sheet_starting">Starting the engine…</string>
     <string name="site_cookies">Cookies and site data</string>

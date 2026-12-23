@@ -136,7 +136,7 @@ func Diagnose() string {
 	if failed {
 		sb.WriteString("\nFirst ✗ is where it breaks. Details are in the Traffic log.")
 	} else {
-		sb.WriteString("\nAll good: the Blind path works. If a site still fails, check the Traffic log for that host\n(sites behind Cloudflare cannot be reached in Blind mode).")
+		sb.WriteString("\nAll good: the Blind path works. If a site still fails, check the Traffic log for that host\n(sites the Worker cannot connect to, e.g. behind Cloudflare, use Compat automatically).")
 	}
 	return sb.String()
 }
