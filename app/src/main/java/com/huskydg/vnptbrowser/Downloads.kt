@@ -134,6 +134,7 @@ object Downloads {
         if (c is HttpsURLConnection && r.ssl != null) c.sslSocketFactory = r.ssl
         r.userAgent?.let { c.setRequestProperty("User-Agent", it) }
         r.cookie(url)?.let { c.setRequestProperty("Cookie", it) }
+        FakeIp.headers.forEach { (name, value) -> c.setRequestProperty(name, value) } // Blind mode, else empty
         c.setRequestProperty("Accept-Encoding", "identity") // offsets must be those of the file itself
         range?.let { c.setRequestProperty("Range", it) }
         ifRange?.let { c.setRequestProperty("If-Range", it) }

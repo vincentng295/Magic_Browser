@@ -46,6 +46,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
                 putString("worker", workerHost); putString("ip", forcedIp); putInt("mode", mode); putString("pxhost", proxyHost)
                 putInt("pxport", proxyPort); putString("pxuser", proxyUser); putString("pxpass", proxyPass); putString("secret", workerSecret); putBoolean("h3", http3)
                 putBoolean("spoof_on", spoofOn); putString("spoof", spoofDomain)
+                putBoolean("fakeip_on", fakeIpOn); putString("fakeip", fakeIp)
             }
             putBoolean("conn_own", own)
         }.apply()
@@ -104,6 +105,14 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var mode: Int
         get() = rc("mode").getInt("mode", 0)
         set(v) = sp.edit().putInt("mode", v).apply()
+    /** Blind mode: the WebView sends fake client-IP headers (see FakeIp). */
+    var fakeIpOn: Boolean
+        get() = rc("fakeip_on").getBoolean("fakeip_on", true)
+        set(v) = sp.edit().putBoolean("fakeip_on", v).apply()
+    /** The IP to send; empty = a random one for each app run. */
+    var fakeIp: String
+        get() = rc("fakeip").getString("fakeip", "") ?: ""
+        set(v) = sp.edit().putString("fakeip", v).apply()
     /** Compat and Blind: try HTTP/3 (QUIC) to the Worker first, fall back to TCP (HTTP/2 or WebSocket). */
     var http3: Boolean
         get() = rc("h3").getBoolean("h3", true)
@@ -231,6 +240,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         const val F_OTHER = "other"
         val DEFAULT_FOLDERS = listOf(F_MOBILE, F_BAR, F_OTHER)
         const val CUSTOM_PREFIX = "c:"
+        const val MODE_BLIND = 1
         const val MODE_DIRECT = 2
         const val MODE_HTTP = 3
         const val MODE_SOCKS = 4
@@ -243,9 +253,9 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         const val WEB_PREFIX = "u_"
         private const val PROFILE_SP = "vnpt_p_"
         /** Settings a profile can override. Everything else (bookmarks, history, downloads, fingerprint seed) is always per profile. */
-        val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "spoof_on", "spoof", "home", "desktop",
+        val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "spoof_on", "spoof", "fakeip_on", "fakeip", "home", "desktop",
             "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom", "adblock", "adwhite")
-        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "spoof_on", "spoof")
+        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "spoof_on", "spoof", "fakeip_on", "fakeip")
         fun webProfileName(id: String) = WEB_PREFIX + id
 
         private fun mainSp(ctx: Context) = ctx.getSharedPreferences("vnpt", Context.MODE_PRIVATE)

@@ -24,7 +24,7 @@
 // Deploy: Workers & Pages -> Create Worker -> Edit code -> paste this file -> Deploy. (The app can also do it for you.)
 // Optional variables: SECRET (protects both modes), PROXYIP ("host:port,host:port", or "off"),
 // FAKE_IP (IP sent in the client-IP headers, default: random 203.0.113.x), NO_SPOOF_IP=1 (turn that off).
-// IP spoofing is Compat only: in Blind mode TLS is end-to-end, so the Worker cannot add headers.
+// The Worker only spoofs in Compat mode. In Blind mode TLS is end-to-end, so the app adds the headers itself (FakeIp.kt).
 
 import { connect } from 'cloudflare:sockets'
 

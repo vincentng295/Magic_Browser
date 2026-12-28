@@ -546,6 +546,7 @@ open class MainActivity : AppCompatActivity() {
         }
         ViewCompat.setImportantForAutofill(w, View.IMPORTANT_FOR_AUTOFILL_YES) // Android Autofill (password saving)
         applyWeb(w)
+        FakeIp.apply(w) // after the profile is set, before the first load
         (tab.cookies ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(w, store.thirdPartyCookies)
         installRtc(tab)
         installCth(tab)
@@ -1912,6 +1913,11 @@ open class MainActivity : AppCompatActivity() {
             text = getString(R.string.field_spoof_on); isChecked = store.spoofOn; textSize = 15f; setTextColor(pal.onSurface)
         }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val spoof = field(getString(R.string.field_spoof), store.spoofDomain)
+        val fakeSw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = getString(if (FakeIp.supported) R.string.field_fake_ip_on else R.string.field_fake_ip_unsupported)
+            isChecked = store.fakeIpOn; textSize = 15f; setTextColor(pal.onSurface)
+        }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        val fake = field(getString(R.string.field_fake_ip), store.fakeIp)
         // The Worker is only set up by signing in to Cloudflare: its host is shown, never typed (nor is the secret)
         var inherit = !store.isMain && !store.ownConnection
         fun outlined(res: Int, action: () -> Unit) = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
@@ -1956,20 +1962,22 @@ open class MainActivity : AppCompatActivity() {
             advHeader.visibility = if (eng) View.VISIBLE else View.GONE
             if (!eng) adv.visibility = View.GONE
             listOf(spoofSw, spoof.til()).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
+            listOf(fakeSw, fake.til()).forEach { it.visibility = if (selMode == Store.MODE_BLIND) View.VISIBLE else View.GONE }
             showAccount()
         }
         showModeInfo()
         // User profile: inherit the whole connection from the main profile (fields shown read-only) or keep its own
         val mainSt = if (store.isMain) store else Store(this, Store.MAIN)
-        val connFields = listOf(ip, pxHost, pxPort, pxUser, pxPass, spoof)
+        val connFields = listOf(ip, pxHost, pxPort, pxUser, pxPass, spoof, fake)
         var ownSpoofOn = spoofSw.isChecked
+        var ownFakeOn = fakeSw.isChecked
         var ownSnap: Pair<List<String>, Int>? = null
         var ownH3 = h3Sw.isChecked
-        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit; h3Sw.isEnabled = !inherit; spoofSw.isEnabled = !inherit; showAccount() }
+        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit; h3Sw.isEnabled = !inherit; spoofSw.isEnabled = !inherit; fakeSw.isEnabled = !inherit && FakeIp.supported; showAccount() }
         fun fillConn(src: Store) {
             selMode = src.mode.coerceIn(0, 4)
-            h3Sw.isChecked = src.http3; spoofSw.isChecked = src.spoofOn
-            listOf(src.forcedIp, src.proxyHost, if (src.proxyPort > 0) src.proxyPort.toString() else "", src.proxyUser, src.proxyPass, src.spoofDomain)
+            h3Sw.isChecked = src.http3; spoofSw.isChecked = src.spoofOn; fakeSw.isChecked = src.fakeIpOn
+            listOf(src.forcedIp, src.proxyHost, if (src.proxyPort > 0) src.proxyPort.toString() else "", src.proxyUser, src.proxyPass, src.spoofDomain, src.fakeIp)
                 .forEachIndexed { i, t -> connFields[i].setText(t) }
             showModeInfo()
         }
@@ -1977,14 +1985,15 @@ open class MainActivity : AppCompatActivity() {
             val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
                 text = getString(R.string.profile_conn_inherit); isChecked = inherit; textSize = 15f; setTextColor(pal.onSurface)
                 setOnCheckedChangeListener { _, c ->
-                    if (c) { ownSnap = connFields.map { it.text.toString() } to selMode; ownH3 = h3Sw.isChecked; ownSpoofOn = spoofSw.isChecked; inherit = true; fillConn(mainSt) }
-                    else ownSnap?.let { (t, m) -> t.forEachIndexed { i, x -> connFields[i].setText(x) }; selMode = m; h3Sw.isChecked = ownH3; spoofSw.isChecked = ownSpoofOn; inherit = false; showModeInfo() }
+                    if (c) { ownSnap = connFields.map { it.text.toString() } to selMode; ownH3 = h3Sw.isChecked; ownSpoofOn = spoofSw.isChecked; ownFakeOn = fakeSw.isChecked; inherit = true; fillConn(mainSt) }
+                    else ownSnap?.let { (t, m) -> t.forEachIndexed { i, x -> connFields[i].setText(x) }; selMode = m; h3Sw.isChecked = ownH3; spoofSw.isChecked = ownSpoofOn; fakeSw.isChecked = ownFakeOn; inherit = false; showModeInfo() }
                     inherit = c; lockConn()
                 }
             }
             conn.addView(sw, conn.indexOfChild(modeBtn), LinearLayout.LayoutParams(-1, -2))
             lockConn()
         }
+        if (!FakeIp.supported) fakeSw.isEnabled = false
         modeBtn.setOnClickListener {
             val m = androidx.appcompat.widget.PopupMenu(this, modeBtn)
             Store.MODE_NAMES.forEachIndexed { i, n -> m.menu.add(0, i, i, n) }
@@ -1997,7 +2006,7 @@ open class MainActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(getString(R.string.save)) { _, _ ->
                 val port = pxPort.text.toString().trim().toIntOrNull() ?: 0
-                fun connSig() = listOf(store.workerHost, store.forcedIp, store.mode, store.proxyHost, store.proxyPort, store.proxyUser, store.proxyPass, store.workerSecret, store.http3, store.spoofOn, store.spoofDomain)
+                fun connSig() = listOf(store.workerHost, store.forcedIp, store.mode, store.proxyHost, store.proxyPort, store.proxyUser, store.proxyPass, store.workerSecret, store.http3, store.spoofOn, store.spoofDomain, store.fakeIpOn, store.fakeIp)
                 val before = connSig()
                 // Only settings that actually changed are written: in a user profile an untouched setting keeps following the main profile
                 if (!store.isMain && inherit) store.useOwnConnection(false)
@@ -2009,6 +2018,7 @@ open class MainActivity : AppCompatActivity() {
                     store.mode = selMode
                     store.http3 = h3Sw.isChecked
                     store.spoofOn = spoofSw.isChecked; store.spoofDomain = spoof.text.toString().trim()
+                    store.fakeIpOn = fakeSw.isChecked; store.fakeIp = fake.text.toString().trim()
                 }
                 val changed = connSig() != before
                 val newHome = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
@@ -2191,6 +2201,8 @@ open class MainActivity : AppCompatActivity() {
         if (!reuse && Engine.vpnActive()) stopVpn(true) // restarting the engine closes the SOCKS5 inbound
         ready = false
         setStatus(0)
+        FakeIp.refresh(store)
+        tabs.forEach { FakeIp.apply(it.web) } // the reload in onProxyReady picks the change up
         if (store.mode >= Store.MODE_DIRECT) { startNoEngine(); return }
         if (store.workerHost.isBlank()) { try { Engine.stop() } catch (_: Throwable) {}; setStatus(2); showError(getString(R.string.err_no_worker)); return }
         val worker = store.workerHost; val ip = store.outboundHost; val spoof = store.spoofName

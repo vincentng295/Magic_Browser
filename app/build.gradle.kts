@@ -39,7 +39,7 @@ android {
 
 dependencies {
     implementation(files("libs/engine.aar"))   // gomobile bind output
-    implementation("androidx.webkit:webkit:1.14.0")
+    implementation("androidx.webkit:webkit:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("com.google.android.material:material:1.13.0")   // Material 3 + Dynamic Color (Monet)
     implementation("androidx.core:core-ktx:1.16.0")
