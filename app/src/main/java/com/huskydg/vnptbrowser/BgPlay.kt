@@ -1,5 +1,8 @@
 package com.huskydg.vnptbrowser
 
+import android.view.MotionEvent
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
@@ -111,6 +114,35 @@ class BgWebView(ctx: Context) : android.webkit.WebView(ctx) {
     override fun startActionMode(callback: android.view.ActionMode.Callback, type: Int): android.view.ActionMode? {
         val search = onSearch
         return super.startActionMode(if (search == null) callback else SelectionMenu(this, callback, search), type)
+    }
+
+    // ---- pull-to-refresh guard (see PullGuard) ----
+    private enum class Pull { IDLE, PENDING, ALLOW, BLOCK }
+    @Volatile private var pull = Pull.IDLE
+    private var guardPull = false
+
+    /** True while the current gesture must not start a refresh (also until the page has answered). */
+    val pullBlocked: Boolean get() = pull == Pull.PENDING || pull == Pull.BLOCK
+
+    /** Call before the first load. */
+    fun installPullGuard() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun touch(block: Boolean) { if (pull == Pull.PENDING) pull = if (block) Pull.BLOCK else Pull.ALLOW }
+        }, PullGuard.BRIDGE)
+        WebViewCompat.addDocumentStartJavaScript(this, PullGuard.script, setOf("*"))
+        guardPull = true
+    }
+
+    // Stays IDLE at ACTION_DOWN when SwipeRefreshLayout looks at it (parents go first), or it would drop the gesture
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            // Only web pages: elsewhere the script may not run and no answer would ever come
+            MotionEvent.ACTION_DOWN -> pull = if (guardPull && url?.startsWith("http") == true) Pull.PENDING else Pull.IDLE
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pull = Pull.IDLE
+        }
+        return super.dispatchTouchEvent(e)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {

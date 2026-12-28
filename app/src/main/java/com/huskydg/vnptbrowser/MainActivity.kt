@@ -243,7 +243,10 @@ open class MainActivity : AppCompatActivity() {
         container = FrameLayout(this)
         swipe = SwipeRefreshLayout(this).apply {
             addView(container, ViewGroup.LayoutParams(-1, -1))
-            setOnChildScrollUpCallback { _, _ -> (cur?.web?.scrollY ?: 0) > 0 }
+            setOnChildScrollUpCallback { _, _ ->
+                val web = cur?.web
+                web != null && (web.scrollY > 0 || (web as? BgWebView)?.pullBlocked == true)
+            }
             setOnRefreshListener { cur?.web?.reload() }
         }
 
@@ -554,6 +557,7 @@ open class MainActivity : AppCompatActivity() {
         installUbo(tab)
         w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it; askNotifications() }, BgPlay.bridgeName)
         installBgPlay(tab)
+        (w as BgWebView).installPullGuard()
         w.addJavascriptInterface(blobBridge, BLOB_BRIDGE) // blob: downloads (see downloadBlob)
         w.addJavascriptInterface(WebNotifyBridge(applicationContext, this::class.java, tab, { store }, { h, cb -> askWebNotify(h, cb) }, getString(R.string.web_notify_channel)), WebNotify.bridgeName)
         installWebNotify(tab)
