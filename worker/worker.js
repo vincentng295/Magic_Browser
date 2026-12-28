@@ -22,11 +22,13 @@
 //   500 internal           unexpected Worker exception
 //
 // Deploy: Workers & Pages -> Create Worker -> Edit code -> paste this file -> Deploy. (The app can also do it for you.)
-// Optional variables: SECRET (protects both modes), PROXYIP ("host:port,host:port", or "off").
+// Optional variables: SECRET (protects both modes), PROXYIP ("host:port,host:port", or "off"),
+// FAKE_IP (IP sent in the client-IP headers, default: random 203.0.113.x), NO_SPOOF_IP=1 (turn that off).
+// IP spoofing is Compat only: in Blind mode TLS is end-to-end, so the Worker cannot add headers.
 
 import { connect } from 'cloudflare:sockets'
 
-const VERSION = 5
+const VERSION = 6
 const CONNECT_TIMEOUT_MS = 10000
 
 // Optional shared secret for Blind mode (the TCP relay is more abusable than an HTTP proxy).
@@ -46,6 +48,56 @@ const CF_V4 = [
 const CF_V6 = /^(2400:cb00|2606:4700|2803:f800|2405:b500|2405:8100|2a06:98c[0-7]|2c0f:f248):/i
 
 const cfCache = new Map() // host -> { cf, exp }
+
+// Client-IP / Cloudflare trace headers: removed from the app's request before fake ones are set
+const IP_HEADERS = [
+  'host', 'cf-connecting-ip', 'cf-connecting-ipv6', 'cf-ipcountry',
+  'cf-ray', 'cf-visitor', 'cf-worker', 'cf-ew-via', 'cdn-loop',
+  'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip',
+  'true-client-ip', 'forwarded',
+]
+
+// Picked on first use (Workers forbid random values in global scope), then kept for this isolate
+// so one browsing session does not change IP on every request.
+let randomIp = ''
+
+function fakeIp(env) {
+  const fixed = String((env && env.FAKE_IP) || '').trim()
+  if (fixed) return fixed
+  if (!randomIp) randomIp = `203.0.113.${1 + Math.floor(Math.random() * 254)}`
+  return randomIp
+}
+
+function randomHex(length) {
+  const bytes = crypto.getRandomValues(new Uint8Array(Math.ceil(length / 2)))
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, length)
+}
+
+// The runtime may refuse some header names: skip those instead of failing the request
+function safeSetHeader(headers, name, value) {
+  try { headers.set(name, value) } catch (_) {}
+}
+
+function spoofIpHeaders(headers, target, env) {
+  const hostToSend = target.host
+  if (String((env && env.NO_SPOOF_IP) || '') === '1') {
+    headers.set('Host', hostToSend)
+    return
+  }
+  for (const h of IP_HEADERS) headers.delete(h)
+
+  const ip = fakeIp(env)
+  const scheme = target.protocol.replace(':', '')
+  headers.set('Host', hostToSend)
+  safeSetHeader(headers, 'X-Forwarded-For', ip)
+  safeSetHeader(headers, 'X-Real-IP', ip)
+  safeSetHeader(headers, 'CF-Connecting-IP', ip)
+  safeSetHeader(headers, 'True-Client-IP', ip)
+  headers.set('X-Forwarded-Proto', scheme)
+  headers.set('CF-IPCountry', 'US')
+  headers.set('CF-Visitor', JSON.stringify({ scheme }))
+  headers.set('CF-Ray', `${randomHex(16)}-SIN`)
+}
 
 // Headers that reveal "WebView" / proxy traces: Google uses them to block sign-in
 const DROP_HEADERS = [
@@ -76,7 +128,7 @@ export default {
       if (env && env.SECRET && request.headers.get('x-proxy-secret') !== env.SECRET) {
         return fail(403, 'forbidden', 'Missing or wrong secret')
       }
-      return await handleProxy(request, url)
+      return await handleProxy(request, url, env)
     } catch (e) {
       return fail(500, 'internal', String((e && e.message) || e))
     }
@@ -273,7 +325,7 @@ function streamTunnel(request, sock) {
 }
 
 // ======================== Compat mode: HTTP/WebSocket proxy ========================
-async function handleProxy(request, url) {
+async function handleProxy(request, url, env) {
   // /https://example.com/ -> https://example.com/ ; fixes the case where "//" got collapsed into "/"
   const targetUrl = (url.pathname.substring(1) + url.search).replace(/^(https?:)\/(?!\/)/, '$1//')
   if (!/^https?:\/\//.test(targetUrl)) {
@@ -286,6 +338,8 @@ async function handleProxy(request, url) {
   if ((headers.get('x-requested-with') || '').trim().toLowerCase() !== 'xmlhttprequest') headers.delete('x-requested-with')
 
   try {
+    spoofIpHeaders(headers, new URL(targetUrl), env)
+
     // ---- WebSocket: fetch() the target URL with Upgrade, return the 101 response directly (it has .webSocket) ----
     if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
       return await fetch(targetUrl, { method: 'GET', headers })
