@@ -36,42 +36,55 @@ Engine chạy một proxy MITM cục bộ (tự ký CA, giải mã HTTPS trong a
 
 ECH chỉ giấu tên Worker khỏi **nhà mạng**, không giấu gì khỏi **chủ Worker**.
 
-**Khuyến nghị:** tự deploy Worker của mình (bên dưới) và đổi "Worker hostname" trong Cài đặt. Giá trị mặc định trong
-`Store.kt` (`workerHost`) là Worker của người khác, chỉ để thử nhanh: hãy đổi sang Worker của bạn trước khi đăng nhập bất kỳ
-tài khoản nào. Nếu buộc phải dùng Worker của người khác, đừng đăng nhập hay nhập thông tin nhạy cảm. Ngược lại, nếu bạn chia sẻ
-Worker của mình cho người khác, họ cũng đang đặt toàn bộ dữ liệu duyệt web vào tay bạn.
+**Khuyến nghị:** chỉ dùng Worker trên tài khoản Cloudflare của chính bạn. Dựng ngay trong app bằng API token (xem bên dưới).
 
 ## Dựng Worker ngay trong app
 
-Lần mở đầu tiên app hỏi **Dựng server riêng** hay **Direct** (không server, là mặc định cho tới khi bạn dựng). Về sau: Cài đặt → Kết nối → **Dựng / quản lý Cloudflare Worker**.
+Lần mở đầu tiên app hỏi **Dựng server riêng** hay **Direct** (không server, là mặc định cho tới khi bạn dựng). Về sau: Cài đặt → Kết nối → **Đăng nhập để dựng Worker** / **Dựng lại Worker**.
 
 1. Đăng nhập bằng Cloudflare API token (mẫu "Edit Cloudflare Workers"; app có ảnh hướng dẫn). Token được mã hóa bằng Android Keystore, chỉ gửi tới `api.cloudflare.com`, mỗi hồ sơ người dùng đăng nhập/đăng xuất riêng.
-2. Chọn tên Worker và Compat hoặc Blind rồi **Dựng Worker**. App tải [`worker/worker.js`](../worker/worker.js) lên kèm `SECRET` ngẫu nhiên bảo vệ cả hai chế độ. Dựng lại đè lên Worker đang dùng thì giữ nguyên secret; muốn dùng trên máy khác, chép hostname và secret sang đó.
+2. Chọn tên Worker và Compat hoặc Blind rồi **Dựng Worker**. App tải [`worker/worker.js`](../worker/worker.js) lên kèm `SECRET` ngẫu nhiên bảo vệ cả hai chế độ. Dựng lại Worker đang dùng thì giữ nguyên secret; đặt tên mới sẽ tạo Worker khác. Mỗi máy nên dùng một tên riêng: dựng cùng tên từ máy thứ hai sẽ thay secret và làm máy đầu mất kết nối.
 
 Ở chế độ Blind, site TLS nằm sau Cloudflare đi qua **PROXYIP** (mặc định công cộng, của riêng bạn, hoặc `off`). PROXYIP do bên thứ ba vận hành: họ thấy tên site và dung lượng, không thấy nội dung HTTPS.
 
-## Tự dựng Worker riêng
-Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.000 request/ngày).
+## Lấy Cloudflare API Token
+Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.000 request/ngày). App dùng token này để dựng Worker giúp bạn.
 
-**Deploy nhanh (1 click):**
+1. Mở [trang API token](https://dash.cloudflare.com/profile/api-tokens) rồi bấm **Create token**.
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Magic_Browser/tree/main/worker)
+   <img src="../app/src/main/res/drawable-nodpi/token_step_1.jpg" width="300">
 
-Đăng nhập Cloudflare, xác nhận, Worker sẽ được tạo từ thư mục [`worker/`](../worker) (`wrangler.jsonc` + `worker.js`). Sau đó làm tiếp từ bước 3 bên dưới để lấy hostname.
+2. Đặt tên, sau đó chọn mẫu **Edit Cloudflare Workers**.
 
-**Hoặc deploy thủ công:**
+   <img src="../app/src/main/res/drawable-nodpi/token_step_2.jpg" width="300">
 
-1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, đặt tên (ví dụ `my-proxy`) → **Deploy**.
-2. Bấm **Edit code**, xoá code mẫu, dán toàn bộ nội dung [`worker/worker.js`](../worker/worker.js) → **Deploy**.
-   Một Worker phục vụ cả hai chế độ. Compat: hỗ trợ WebSocket, giữ nguyên redirect/cookie (cần để đăng nhập hoạt động) và bỏ các header lộ WebView/proxy.
-   Blind: TCP relay ở đường dẫn `/_t`. Có thể đặt `SECRET` ở đầu `worker.js` và nhập cùng giá trị vào app (**Worker secret**) để chỉ mình bạn dùng được relay.
-3. Hostname của bạn có dạng `my-proxy.<tên-tài-khoản>.workers.dev` (xem ở trang Worker → Settings → Domains & Routes).
-   Dùng domain riêng cũng được: thêm Custom Domain cho Worker và bật **Encrypted Client Hello** trong SSL/TLS → Edge Certificates.
-4. Kiểm tra ECH có sẵn: `dig HTTPS my-proxy.<tên>.workers.dev` phải có tham số `ech=...`
-   (hoặc truy vấn DoH loại 65 tới `dns.cloudflare.com`). Không có ECH thì app sẽ báo ⚠ và chặn kết nối (fail-closed).
-5. Lấy một IP Cloudflare: `dig +short my-proxy.<tên>.workers.dev` (ví dụ `172.67.x.x` hoặc `104.21.x.x`).
-   IP này dùng **chung** cho kết nối tới Worker và truy vấn DoH ECH (`dns.cloudflare.com`), nên nó phải là IP Cloudflare.
-6. Trong app: **Cài đặt** → điền **Worker hostname** và **Outbound domain** → **Lưu**. Biểu tượng ổ khóa ở thanh địa chỉ hiện lên là ECH đang hoạt động.
+3. Bấm biểu tượng bút ở **Zone policy** và **Account policy** để chỉnh.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_3.jpg" width="300">
+
+4. Zone policy: chọn **All zones**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_4.jpg" width="300">
+
+5. Account policy: chọn **All accounts**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_5.jpg" width="300">
+
+6. Để trống phần lọc IP rồi bấm **Continue to summary**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_6.jpg" width="300">
+
+7. Kiểm tra lại rồi bấm **Create Token**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_7.jpg" width="300">
+
+8. Sao chép token ngay (chỉ hiện một lần) và dán vào app: **Cài đặt → Kết nối → Đăng nhập để dựng Worker → Đăng nhập**, rồi bấm **Dựng Worker**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_8.jpg" width="300">
+
+Đừng chia sẻ token cho ai. Nếu lỡ lộ, hãy xóa token ở cùng trang đó và tạo cái mới.
+
+**Outbound domain** → **Lưu**. Biểu tượng ổ khóa ở thanh địa chỉ hiện lên là ECH đang hoạt động.
 7. Thử: mở `https://httpbin.org/headers`, kiểm tra không còn `X-Requested-With` hay `X-Forwarded-For`.
 
 Lưu ý khi tự vận hành:

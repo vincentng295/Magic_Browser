@@ -36,42 +36,55 @@ The engine runs a local MITM proxy (self-signed CA, HTTPS is decrypted inside th
 
 ECH only hides the Worker's name from your **network provider**; it hides nothing from the **Worker's owner**.
 
-**Recommendation:** deploy your own Worker (see below) and change "Worker hostname" in Settings. The default value in
-`Store.kt` (`workerHost`) points to someone else's Worker and is only meant for a quick try-out: switch to your own Worker before signing in to any
-account. If you absolutely must use someone else's Worker, don't log in or enter sensitive information. Conversely, if you share
-your own Worker with others, they are putting all of their browsing data in your hands.
+**Recommendation:** only use a Worker on your own Cloudflare account. Set it up from the app with your API token (see below).
 
 ## Set up from inside the app
 
-The first launch offers **Set up my own server** or **Direct** (no server, the default until you set one up). Later: Settings → Connection → **Set up / manage Cloudflare Worker**.
+The first launch offers **Set up my own server** or **Direct** (no server, the default until you set one up). Later: Settings → Connection → **Sign in to set up a Worker** / **Redeploy Worker**.
 
 1. Sign in with a Cloudflare API token ("Edit Cloudflare Workers" template; the app shows screenshots). It is encrypted with the Android Keystore, only sent to `api.cloudflare.com`, and each user profile signs in and out on its own.
-2. Choose a Worker name and Compat or Blind, then **Deploy**. The app uploads [`worker/worker.js`](../worker/worker.js) with a random `SECRET` that protects both modes. Deploying again over the Worker in use keeps its secret; to use it on another device, copy the hostname and secret there.
+2. Choose a Worker name and Compat or Blind, then **Deploy**. The app uploads [`worker/worker.js`](../worker/worker.js) with a random `SECRET` that protects both modes. Redeploying the Worker in use keeps its secret; a new name creates another Worker. Use a different name on each device: deploying the same name from a second device replaces the secret and disconnects the first.
 
 In Blind mode, TLS sites behind Cloudflare go through a **PROXYIP** (public defaults, your own, or `off`). It is run by a third party: it sees the site name and traffic volume, not the HTTPS content.
 
-## Deploy your own Worker
-You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day).
+## Get a Cloudflare API token
+You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day). The app uses the token to create the Worker for you.
 
-**Quick deploy (one click):**
+1. Open [the API token page](https://dash.cloudflare.com/profile/api-tokens) and tap **Create token**.
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vincentng295/Magic_Browser/tree/main/worker)
+   <img src="../app/src/main/res/drawable-nodpi/token_step_1.jpg" width="300">
 
-Sign in to Cloudflare, confirm, and the Worker is created from [`worker/`](../worker) (`wrangler.jsonc` + `worker.js`). Then skip to step 3 below to get your hostname.
+2. Enter a name, then choose the **Edit Cloudflare Workers** template.
 
-**Or deploy manually:**
+   <img src="../app/src/main/res/drawable-nodpi/token_step_2.jpg" width="300">
 
-1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Create Worker**, pick a name (e.g. `my-proxy`) → **Deploy**.
-2. Click **Edit code**, delete the sample code, paste the entire contents of [`worker/worker.js`](../worker/worker.js) → **Deploy**.
-   One Worker serves both modes. Compat: supports WebSocket, preserves redirects/cookies (required for sign-in to work) and strips headers that reveal the WebView/proxy.
-   Blind: a TCP relay on `/_t`. Optionally set `SECRET` at the top of `worker.js` and enter the same value in the app (**Worker secret**), so only you can use the relay.
-3. Your hostname looks like `my-proxy.<account-name>.workers.dev` (see the Worker page → Settings → Domains & Routes).
-   A custom domain also works: add a Custom Domain to the Worker and enable **Encrypted Client Hello** under SSL/TLS → Edge Certificates.
-4. Check that ECH is available: `dig HTTPS my-proxy.<name>.workers.dev` must contain an `ech=...` parameter
-   (or run a type-65 DoH query against `dns.cloudflare.com`). Without ECH the app shows ⚠ and blocks the connection (fail-closed).
-5. Get a Cloudflare IP: `dig +short my-proxy.<name>.workers.dev` (e.g. `172.67.x.x` or `104.21.x.x`).
-   This IP is used for **both** the connection to the Worker and the ECH DoH query (`dns.cloudflare.com`), so it must be a Cloudflare IP.
-6. In the app: **Settings** → fill in **Worker hostname** and **Outbound domain** → **Save**. A padlock icon in the address bar means ECH is active.
+3. Tap the pencil on **Zone policy** and on **Account policy** to edit them.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_3.jpg" width="300">
+
+4. Zone policy: choose **All zones**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_4.jpg" width="300">
+
+5. Account policy: choose **All accounts**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_5.jpg" width="300">
+
+6. Leave IP filtering empty and tap **Continue to summary**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_6.jpg" width="300">
+
+7. Check the summary and tap **Create Token**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_7.jpg" width="300">
+
+8. Copy the token now (it is shown only once) and paste it into the app: **Settings → Connection → Sign in to set up a Worker → Sign in**, then **Deploy Worker**.
+
+   <img src="../app/src/main/res/drawable-nodpi/token_step_8.jpg" width="300">
+
+Never share the token. If it leaks, delete it on the same page and create a new one.
+
+**Outbound domain** → **Save**. A padlock icon in the address bar means ECH is active.
 7. Test it: open `https://httpbin.org/headers` and check that neither `X-Requested-With` nor `X-Forwarded-For` appears anymore.
 
 Notes when self-hosting:
