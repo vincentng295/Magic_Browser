@@ -415,4 +415,9 @@
     <string name="field_spoof_on">Spoof SNI</string>
     <string name="field_spoof">Spoof SNI domain (để trống = dùng Address)</string>
     <string name="spoof_info">Nếu Address là IP, hãy nhập domain. Nếu Address là domain và có nhập Spoof SNI, app kết nối tới Spoof SNI. SNI thật luôn là Worker (được ECH che). Bật spoof sẽ tắt HTTP/3.</string>
+    <string name="settings_general">Chung</string>
+    <string name="settings_advanced">Nâng cao</string>
+    <string name="settings_advanced_sub">IP cố định, HTTP/3, Spoof SNI</string>
+    <string name="tile_shortcut">Lối tắt</string>
+    <string name="tile_userscript">User script</string>
 </resources>

@@ -415,4 +415,9 @@
     <string name="field_spoof_on">Spoof SNI</string>
     <string name="field_spoof">Spoof SNI domain (empty = use Address)</string>
     <string name="spoof_info">With an IP address, enter a domain. With a domain address, an entered Spoof SNI is connected to instead. The real SNI is always the Worker (hidden by ECH). Spoofing turns HTTP/3 off.</string>
+    <string name="settings_general">General</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_sub">Forced IP, HTTP/3, Spoof SNI</string>
+    <string name="tile_shortcut">Shortcut</string>
+    <string name="tile_userscript">User script</string>
 </resources>

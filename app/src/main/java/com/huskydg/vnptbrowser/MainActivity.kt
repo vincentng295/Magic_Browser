@@ -1812,14 +1812,43 @@ open class MainActivity : AppCompatActivity() {
                 }
             }, LinearLayout.LayoutParams(-1, -2))
         }
+        // Folding sections: tap a header to open it; its summary shows the current value while folded
+        var target: LinearLayout = box
+        fun section(title: String, parent: LinearLayout = box): Triple<View, LinearLayout, TextView> {
+            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, 0, 0, dp(12)) }
+            val summary = TextView(this).apply {
+                textSize = 12f; setTextColor(pal.onSurfaceVariant); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val chevron = ImageView(this).apply {
+                setImageResource(R.drawable.ic_arrow_down); imageTintList = android.content.res.ColorStateList.valueOf(pal.onSurfaceVariant)
+            }
+            val header = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); isClickable = true
+                background = Ui(this@MainActivity, pal).ripple(false)
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@MainActivity).apply { text = title; textSize = 16f; setTextColor(pal.onSurface) })
+                    addView(summary)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(chevron, LinearLayout.LayoutParams(dp(24), dp(24)))
+                setOnClickListener {
+                    val open = body.visibility != View.VISIBLE
+                    body.visibility = if (open) View.VISIBLE else View.GONE
+                    chevron.setImageResource(if (open) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down)
+                }
+            }
+            parent.addView(header, LinearLayout.LayoutParams(-1, -2))
+            parent.addView(body, LinearLayout.LayoutParams(-1, -2))
+            return Triple(header, body, summary)
+        }
         fun label(t: String) = TextView(this).apply {
             text = t; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.primary); setPadding(0, dp(16), 0, dp(6))
-        }.also { box.addView(it) }
+        }.also { target.addView(it) }
         fun field(h: String, v: String): TextInputEditText {
             val til = TextInputLayout(this, null, MR.attr.textInputOutlinedStyle).apply { hint = h }
             val et = TextInputEditText(til.context).apply { setText(v); setSingleLine() }
             til.addView(et)
-            box.addView(til, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            target.addView(til, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             return et
         }
         fun segmented(items: List<String>, sel: Int): MaterialButtonToggleGroup {
@@ -1831,51 +1860,62 @@ open class MainActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
             g.check(ids[sel.coerceIn(0, items.lastIndex)])
-            box.addView(g, LinearLayout.LayoutParams(-1, -2))
+            target.addView(g, LinearLayout.LayoutParams(-1, -2))
             return g
         }
         fun MaterialButtonToggleGroup.index() = (0 until childCount).indexOfFirst { getChildAt(it).id == checkedButtonId }.coerceAtLeast(0)
 
+        val (_, general, generalSum) = section(getString(R.string.settings_general))
+        target = general
         label(getString(R.string.label_search_engine))
         val engineSp = segmented(Store.SEARCH_NAMES, store.searchEngine)
-        label(getString(R.string.label_appearance))
-        val darkSp = segmented(listOf(getString(R.string.theme_system), getString(R.string.theme_light), getString(R.string.theme_dark)), store.darkMode)
+        val home = field(getString(R.string.home), store.home)
+        generalSum.text = Store.SEARCH_NAMES[store.searchEngine.coerceIn(0, Store.SEARCH_NAMES.lastIndex)] + " · " + store.home
+
+        val (_, look, lookSum) = section(getString(R.string.label_appearance))
+        target = look
+        val themes = listOf(getString(R.string.theme_system), getString(R.string.theme_light), getString(R.string.theme_dark))
+        val darkSp = segmented(themes, store.darkMode)
         val zoomLabel = label(getString(R.string.font_size, store.textZoom))
         val zoom = Slider(this).apply {
             valueFrom = 80f; valueTo = 150f; stepSize = 5f
             value = (((store.textZoom.coerceIn(80, 150) - 80) / 5) * 5 + 80).toFloat()
             addOnChangeListener { _, v, _ -> zoomLabel.text = getString(R.string.font_size, v.toInt()) }
-        }.also { box.addView(it) }
-        label(getString(R.string.home))
-        val home = field(getString(R.string.home), store.home)
-        label(getString(R.string.label_connection))
+        }.also { look.addView(it) }
+        lookSum.text = themes[store.darkMode.coerceIn(0, 2)] + " · " + getString(R.string.font_size, store.textZoom)
+
+        val (_, conn, connSum) = section(getString(R.string.label_connection))
+        target = conn
         var selMode = store.mode.coerceIn(0, 4)
         val modeBtn = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { text = Store.MODE_NAMES[selMode] }
-        box.addView(modeBtn, LinearLayout.LayoutParams(-1, -2))
+        conn.addView(modeBtn, LinearLayout.LayoutParams(-1, -2))
         val modeInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)) }
-            .also { box.addView(it) }
+            .also { conn.addView(it) }
         fun View.til(): View = generateSequence(this) { it.parent as? View }.first { it is TextInputLayout }
         val worker = field("Worker hostname", store.workerHost)
-        val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
         val secret = field(getString(R.string.field_secret), store.workerSecret)
-        val h3Sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
-            text = getString(R.string.field_http3); isChecked = store.http3; textSize = 15f; setTextColor(pal.onSurface)
-        }.also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
-        val spoofSw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
-            text = getString(R.string.field_spoof_on); isChecked = store.spoofOn; textSize = 15f; setTextColor(pal.onSurface)
-        }.also { box.addView(it, box.indexOfChild(secret.til()), LinearLayout.LayoutParams(-1, -2)) }
-        val spoof = field(getString(R.string.field_spoof), store.spoofDomain)
-        box.removeView(spoof.til()); box.addView(spoof.til(), box.indexOfChild(spoofSw) + 1)
-        val spoofInfo = TextView(this).apply { setText(R.string.spoof_info); textSize = 12f; setTextColor(pal.onSurfaceVariant) }
-            .also { box.addView(it, box.indexOfChild(spoof.til()) + 1) }
         val pxHost = field(getString(R.string.field_proxy_host), store.proxyHost)
         val pxPort = field(getString(R.string.field_proxy_port), if (store.proxyPort > 0) store.proxyPort.toString() else "")
             .apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
         val pxUser = field(getString(R.string.field_proxy_user), store.proxyUser)
         val pxPass = field(getString(R.string.field_proxy_pass), store.proxyPass)
             .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val (advHeader, adv, advSum) = section(getString(R.string.settings_advanced), conn)
+        advSum.setText(R.string.settings_advanced_sub)
+        target = adv
+        val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
+        val h3Sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = getString(R.string.field_http3); isChecked = store.http3; textSize = 15f; setTextColor(pal.onSurface)
+        }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        val spoofSw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = getString(R.string.field_spoof_on); isChecked = store.spoofOn; textSize = 15f; setTextColor(pal.onSurface)
+        }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        val spoof = field(getString(R.string.field_spoof), store.spoofDomain)
+        val spoofInfo = TextView(this).apply { setText(R.string.spoof_info); textSize = 12f; setTextColor(pal.onSurfaceVariant) }
+            .also { adv.addView(it) }
+        target = conn
         val vpnLabel = label(getString(R.string.label_vpn))
-        val vpnInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { box.addView(it) }
+        val vpnInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { conn.addView(it) }
         // Signed in to Cloudflare: the Worker is managed by the app, only the Address and Spoof SNI can be edited
         var inherit = !store.isMain && !store.ownConnection
         fun outlined(res: Int, action: () -> Unit) = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
@@ -1885,7 +1925,7 @@ open class MainActivity : AppCompatActivity() {
         val manage = outlined(R.string.cf_manage) { dlg?.dismiss(); showCloudflare() }
         val signOut = outlined(R.string.cf_sign_out) { signOutWorker { dlg?.dismiss(); showSettings() } }
         listOf(account, manage, signOut).forEachIndexed { i, v ->
-            box.addView(v, box.indexOfChild(modeInfo) + 1 + i, LinearLayout.LayoutParams(-1, -2))
+            conn.addView(v, conn.indexOfChild(modeInfo) + 1 + i, LinearLayout.LayoutParams(-1, -2))
         }
         fun login() = CfLogin(this, if (inherit) Store.MAIN else store.profileId)
         fun signedIn() = login().token() != null
@@ -1902,7 +1942,7 @@ open class MainActivity : AppCompatActivity() {
             secret.til().visibility = if (eng && !on) View.VISIBLE else View.GONE
         }
         fun showModeInfo() {
-            modeBtn.text = Store.MODE_NAMES[selMode]
+            modeBtn.text = Store.MODE_NAMES[selMode]; connSum.text = Store.MODE_NAMES[selMode]
             modeInfo.setText(when (selMode) {
                 0 -> R.string.mode_compat_info; 1 -> R.string.mode_blind_info
                 Store.MODE_DIRECT -> R.string.mode_direct_info; Store.MODE_HTTP -> R.string.mode_http_info; else -> R.string.mode_socks_info
@@ -1912,6 +1952,8 @@ open class MainActivity : AppCompatActivity() {
             listOf(pxHost, pxPort).forEach { it.til().visibility = if (prox) View.VISIBLE else View.GONE }
             listOf(pxUser, pxPass).forEach { it.til().visibility = if (selMode == Store.MODE_HTTP) View.VISIBLE else View.GONE }
             h3Sw.visibility = if (eng) View.VISIBLE else View.GONE
+            advHeader.visibility = if (eng) View.VISIBLE else View.GONE
+            if (!eng) adv.visibility = View.GONE
             vpnLabel.visibility = if (eng || signedIn()) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
             listOf(spoofSw, spoof.til(), spoofInfo).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
             showAccount()
@@ -1940,7 +1982,7 @@ open class MainActivity : AppCompatActivity() {
                     inherit = c; lockConn()
                 }
             }
-            box.addView(sw, box.indexOfChild(modeBtn), LinearLayout.LayoutParams(-1, -2))
+            conn.addView(sw, conn.indexOfChild(modeBtn), LinearLayout.LayoutParams(-1, -2))
             lockConn()
         }
         modeBtn.setOnClickListener {

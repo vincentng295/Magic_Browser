@@ -28,7 +28,7 @@ class MenuActions(
 
 /**
  * The "..." menu as a bottom sheet instead of a 16-line popup:
- *  - 2 rows of 4 shortcut tiles (browse + page actions),
+ *  - 3 rows of 4 shortcut tiles (browse, page actions, tools + profile),
  *  - 4 switches (desktop site, WebRTC, VPN mode, fingerprint spoofing),
  *  - "More tools" folded away by default (clear data, traffic log, connection test, engine info).
  */
@@ -50,13 +50,13 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
             Tile(R.drawable.ic_share, R.string.menu_share, a.share),
             Tile(R.drawable.ic_search, R.string.find_in_page, a.find),
             Tile(R.drawable.ic_settings, R.string.settings, a.settings))))
+        root.addView(tiles(listOf(
+            Tile(R.drawable.ic_install, R.string.tile_shortcut, a.install),
+            Tile(R.drawable.ic_terminal, R.string.menu_console, a.console),
+            Tile(R.drawable.ic_file, R.string.tile_userscript, a.userScripts),
+            Tile(R.drawable.ic_person, 0, a.profiles, a.profileName))))
 
         root.addView(ui.divider(), LinearLayout.LayoutParams(-1, ui.dp(1)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })
-
-        root.addView(row(R.drawable.ic_install, ctx.getString(R.string.menu_install), a.install))
-        root.addView(row(R.drawable.ic_person, ctx.getString(R.string.profile_current, a.profileName), a.profiles))
-        root.addView(row(R.drawable.ic_terminal, R.string.menu_console, a.console))
-        root.addView(row(R.drawable.ic_file, R.string.us_title, a.userScripts))
 
         root.addView(switchRow(R.drawable.ic_desktop, ctx.getString(R.string.menu_desktop), null, store.desktop,
             { on -> a.setDesktop(on) }))
@@ -111,7 +111,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
         dialog.show()
     }
 
-    private class Tile(val icon: Int, val label: Int, val action: () -> Unit)
+    private class Tile(val icon: Int, val label: Int, val action: () -> Unit, val text: String? = null)
 
     private fun icon(res: Int, tint: Int = pal.onSurface) = ImageView(ctx).apply {
         setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
@@ -127,7 +127,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
                 background = ui.ripple(false); isClickable = true
                 setOnClickListener { dialog.dismiss(); t.action() }
                 addView(iconPill(t.icon))
-                addView(ui.tv(ctx.getString(t.label), 12f, pal.onSurface).apply {
+                addView(ui.tv(t.text ?: ctx.getString(t.label), 12f, pal.onSurface).apply {
                     gravity = Gravity.CENTER; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
