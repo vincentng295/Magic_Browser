@@ -25,6 +25,7 @@ type core struct {
 	fmu                         sync.Mutex // guards fip: the resolved forced host, pinned for the life of the engine (resolve.go)
 	fips                        []string
 	secret                      string
+	spoof                       string      // decoy SNI, "" = off (decoysni.go)
 	compatAuth                  atomic.Bool // send the secret with Compat requests (proxy.go)
 	mode                        int
 	host                        string
@@ -92,7 +93,7 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 		return 0, err
 	}
 	// DoH shares the Worker's IP, so no additional IP is exposed
-	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: forcedIP, ca: ca, mode: mode, secret: secret}
+	e := &core{workerHost: workerHost, forcedIP: forcedIP, dohIP: forcedIP, ca: ca, mode: mode, secret: secret, spoof: decoyName(spoofSNI)}
 	e.cfCache = map[string]*cfInfo{}
 	e.compat = map[string]time.Time{}
 	e.dohc = e.newDoHClient()

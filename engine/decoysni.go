@@ -14,8 +14,12 @@ func init() {
 	xerr.Log = func(level, msg string) { xlog(level, 0, "transport/decoy", "%s", msg) }
 }
 
-// decoyName is the decoy SNI: the first domain in the forced address list. With
-// only IP addresses there is no name to borrow, and the decoy stays off.
+var spoofSNI string
+
+// SetSpoofSNI: the decoy SNI for the next Start, "" = no spoofing.
+func SetSpoofSNI(name string) { spoofSNI = name }
+
+// decoyName is the first domain in a list of addresses, "" if there are only IPs.
 func decoyName(forced string) string {
 	for _, tok := range strings.FieldsFunc(forced, func(r rune) bool { return r == ',' || r == ';' || r == ' ' }) {
 		tok = strings.TrimSuffix(strings.Trim(tok, "[]"), ".")
@@ -37,7 +41,7 @@ func (h halfCloser) CloseWrite() error { return h.tcp.CloseWrite() }
 // withDecoy sends a decoy SNI ahead of the first ClientHello written to c. If it
 // can't be set up, c is used as it is.
 func (e *core) withDecoy(c net.Conn) net.Conn {
-	name := decoyName(e.forcedIP)
+	name := e.spoof
 	tcp, ok := c.(*net.TCPConn)
 	if name == "" || !ok {
 		return c

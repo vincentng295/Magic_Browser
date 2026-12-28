@@ -26,7 +26,7 @@ var useH3 atomic.Bool
 func SetHTTP3(on bool) { useH3.Store(on) }
 
 // h3On: the decoy only covers TCP, so a decoy name turns HTTP/3 off.
-func (e *core) h3On() bool { return useH3.Load() && decoyName(e.forcedIP) == "" }
+func (e *core) h3On() bool { return useH3.Load() && e.spoof == "" }
 
 const (
 	h3DialTimeout = 4 * time.Second

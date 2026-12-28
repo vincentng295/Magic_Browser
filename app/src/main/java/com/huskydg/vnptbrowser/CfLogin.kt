@@ -30,12 +30,17 @@ class CfLogin(ctx: Context, private val profileId: String) {
         get() = sp.getString(k("proxyip"), "")!!
         set(v) = sp.edit().putString(k("proxyip"), v).apply()
 
+    /** The Worker deployed under this login: while signed in its name can't change. */
+    var deployedHost: String
+        get() = sp.getString(k("host"), "")!!
+        set(v) = sp.edit().putString(k("host"), v).apply()
+
     fun signIn(token: String, account: CloudflareClient.Account) {
         sp.edit().putString(k("token"), encrypt(token)).putString(k("account"), account.id).putString(k("name"), account.name).apply()
     }
 
     /** Forgets the token and the account. The deployed Worker keeps working. */
-    fun signOut() { sp.edit().remove(k("token")).remove(k("account")).remove(k("name")).apply() }
+    fun signOut() { sp.edit().remove(k("token")).remove(k("account")).remove(k("name")).remove(k("host")).apply() }
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }

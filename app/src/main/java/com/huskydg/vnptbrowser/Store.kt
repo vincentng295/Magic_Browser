@@ -44,6 +44,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
             if (own) {
                 putString("worker", workerHost); putString("ip", forcedIp); putInt("mode", mode); putString("pxhost", proxyHost)
                 putInt("pxport", proxyPort); putString("pxuser", proxyUser); putString("pxpass", proxyPass); putString("secret", workerSecret); putBoolean("h3", http3)
+                putBoolean("spoof_on", spoofOn); putString("spoof", spoofDomain)
             }
             putBoolean("conn_own", own)
         }.apply()
@@ -59,9 +60,33 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var forcedIp: String
         get() = rc("ip").getString("ip", OUTBOUND_DEFAULT)!!
         set(v) = sp.edit().putString("ip", v).apply()
-    /** What the engine actually connects to: the Outbound domain, or the Worker's own host when that field is left empty. */
+    /** Spoof SNI (decoy ClientHello), like VLESS Serverless. */
+    var spoofOn: Boolean
+        get() = rc("spoof_on").getBoolean("spoof_on", true)
+        set(v) = sp.edit().putBoolean("spoof_on", v).apply()
+    /** Empty = the Address itself, when it is a domain. */
+    var spoofDomain: String
+        get() = rc("spoof").getString("spoof", "")!!
+        set(v) = sp.edit().putString("spoof", v).apply()
+    private val address: String get() = forcedIp.trim().ifEmpty { workerHost.trim() }
+    /** The Spoof SNI actually used, "" = none. Spoofing the Worker with its own name would be pointless. */
+    val spoofName: String
+        get() {
+            if (!spoofOn) return ""
+            val name = spoofDomain.trim().takeIf { it.isNotEmpty() && !isIp(it) }
+                ?: address.split(',', ';', ' ').firstOrNull { it.contains('.') && !isIp(it) }.orEmpty()
+            return if (name.equals(workerHost.trim(), ignoreCase = true)) "" else name
+        }
+    /**
+     * What the engine actually connects to. An IP Address is always the target; a domain Address gives way to an
+     * entered Spoof SNI.
+     */
     val outboundHost: String
-        get() = forcedIp.trim().ifEmpty { workerHost.trim() }
+        get() {
+            val entered = spoofName.isNotEmpty() && spoofName == spoofDomain.trim()
+            return if (entered && address.split(',', ';', ' ').none { isIp(it) }) spoofName else address
+        }
+    private fun isIp(s: String) = s.contains(':') || IPV4.matches(s.trim('[', ']'))
     /** 0 = Compat (MITM rewrite), 1 = Blind (end-to-end TLS through a TCP-relay Worker) */
     var mode: Int
         get() = rc("mode").getInt("mode", 0)
@@ -184,6 +209,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     fun clearDownloads() { sp.edit().remove("downloads").apply() }
 
     companion object {
+        private val IPV4 = Regex("(\\d{1,3}\\.){3}\\d{1,3}")
         const val OUTBOUND_DEFAULT = "alpha-rigel-core.huskydg.dpdns.org"
         const val REPO_URL = "https://github.com/vincentng295/Magic_Browser"
         const val HOME_DEFAULT = "https://duckduckgo.com/"
@@ -204,9 +230,9 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         const val WEB_PREFIX = "u_"
         private const val PROFILE_SP = "vnpt_p_"
         /** Settings a profile can override. Everything else (bookmarks, history, downloads, fingerprint seed) is always per profile. */
-        val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "home", "desktop",
+        val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "spoof_on", "spoof", "home", "desktop",
             "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom", "adblock", "adwhite")
-        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3")
+        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "spoof_on", "spoof")
         fun webProfileName(id: String) = WEB_PREFIX + id
 
         private fun mainSp(ctx: Context) = ctx.getSharedPreferences("vnpt", Context.MODE_PRIVATE)

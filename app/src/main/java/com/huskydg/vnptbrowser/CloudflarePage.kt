@@ -33,6 +33,7 @@ class CloudflarePage(
     private val openTokenPage: () -> Unit,
     private val onDeployed: (host: String, secret: String, mode: Int) -> Unit,
     private val onDirect: () -> Unit,
+    private val onSignOut: () -> Unit,
     private val onClose: () -> Unit,
 ) : Page {
     private val ctx = ui.ctx
@@ -138,14 +139,15 @@ class CloudflarePage(
             background = ui.shape(pal.surfaceContainer, 16); setPadding(ui.dp(16), ui.dp(8), ui.dp(8), ui.dp(8))
         }
         card.addView(ui.tv(ctx.getString(R.string.cf_signed_in, a.name), 14f, pal.onSurface), LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(button(R.string.cf_sign_out, outlined = true) {
-            login.signOut(); token = null; account = null; accounts = emptyList(); subdomain = null
-            status.text = ""; render()
-        })
+        card.addView(button(R.string.cf_sign_out, outlined = true) { onSignOut() })
         body.addView(card)
 
+        // Once deployed the hostname is fixed until sign-out: deploying again replaces the same Worker
+        val deployed = login.deployedHost.isNotEmpty() && login.deployedHost == currentHost
+        if (deployed) body.addView(ui.tv(currentHost, 16f, pal.onSurface, bold = true).apply { setPadding(0, ui.dp(12), 0, 0) })
         val name = field(body, R.string.cf_worker_name, login.workerName)
-        body.addView(note(R.string.cf_worker_name_help))
+        name.isEnabled = !deployed
+        body.addView(note(if (deployed) R.string.cf_locked else R.string.cf_worker_name_help))
         val sub = if (subdomain == "") field(body, R.string.cf_subdomain, "") else null
 
         val modes = RadioGroup(ctx)
@@ -160,7 +162,7 @@ class CloudflarePage(
         val proxy = field(body, R.string.cf_proxyip, login.proxyIp)
         body.addView(note(R.string.cf_proxyip_help))
 
-        val deploy = button(R.string.cf_deploy) {
+        val deploy = button(if (deployed) R.string.cf_redeploy else R.string.cf_deploy) {
             val worker = name.text.toString().trim().lowercase()
             val prefix = sub?.text?.toString()?.trim()?.lowercase()
             val proxyIp = proxy.text.toString().trim()
@@ -216,6 +218,7 @@ class CloudflarePage(
             main.post { // not view.post: that is dropped once the page is removed
                 setBusy(false)
                 r.onSuccess { (host, secret, ready) ->
+                    login.deployedHost = host
                     if (!ready) android.widget.Toast.makeText(ctx, ctx.getString(R.string.cf_not_ready, host), android.widget.Toast.LENGTH_LONG).show()
                     onDeployed(host, secret, wanted)
                 }.onFailure { say(it.message ?: ctx.getString(R.string.err_generic), true) }
