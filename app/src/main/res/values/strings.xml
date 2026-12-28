@@ -53,7 +53,7 @@
     <string name="font_size">Font size: %1$d%%</string>
     <string name="label_connection">Connection</string>
     <string name="mode_compat_info">Compat: the app decrypts HTTPS locally and sends it to the Worker. Google sign-in and picky sites work better, but the Worker owner sees all content.</string>
-    <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites the Worker cannot connect to (such as those behind Cloudflare) fall back to Compat, so the Worker can see them. Google may block sign-in more often.</string>
+    <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites behind Cloudflare go through a PROXYIP; other sites the Worker cannot connect to fall back to Compat, so the Worker can see them. Google may block sign-in more often.</string>
     <string name="field_forced_ip">Outbound domain (empty = Worker hostname)</string>
     <string name="field_secret">Worker secret (Blind, optional)</string>
     <string name="settings">Settings</string>
@@ -90,7 +90,7 @@
     <string name="vpn_notif_text">The device goes through Magic Browser (Magic V2Ray)</string>
     <string name="vpn_notif_stop">Stop</string>
     <string name="welcome_title">Welcome to Magic Browser</string>
-    <string name="welcome_msg">By default the app uses a shared test server (http-proxy.thevi917.workers.dev). Because many people use it at the same time, you may hit rate limits, and because it is run by someone else it is not secure for your data.\n\nWe recommend setting up your own server (free on Cloudflare Workers). Instructions:\n%1$s\n\nThen enter your Worker hostname in Settings → Connection.</string>
+    <string name="welcome_msg">Set up your own server on Cloudflare Workers to use Compat or Blind mode, or skip it and browse with a direct connection. You can change this later in Settings → Connection. Guide:\n%1$s</string>
     <string name="welcome_open_guide">Open guide</string>
     <string name="welcome_later">Later</string>
     <string name="page_history">History</string>
@@ -276,7 +276,6 @@
     <string name="intro_adblock_sub">Filtering powered by uBlock Origin</string>
     <string name="intro_profiles">User profiles</string>
     <string name="intro_profiles_sub">Separate cookies and settings, with an optional password</string>
-    <string name="intro_start">Get started</string>
     <string name="intro_default">Set as default browser</string>
     <string name="menu_default_browser">Set as default browser</string>
     <string name="default_browser_done">Magic Browser is your default browser</string>
@@ -374,4 +373,40 @@
     <string name="lp_copied">Copied</string>
     <string name="lp_opened_background">Opened in background</string>
     <string name="lp_search_tab">Search in new tab</string>
+    <string name="intro_setup">Set up my own server (Compat / Blind)</string>
+    <string name="cf_direct">Use a direct connection (Direct)</string>
+    <string name="cf_manage">Set up / manage Cloudflare Worker</string>
+    <string name="cf_title">Your own server</string>
+    <string name="cf_intro">Magic Browser can run through a Cloudflare Worker in your own account (free plan, about 100,000 requests a day). Without one, the browser connects directly with your real IP.</string>
+    <string name="cf_token_help">Create a Cloudflare API token from the “Edit Cloudflare Workers” template and paste it here. It is stored encrypted on this device, only sent to api.cloudflare.com, and each user profile signs in separately.</string>
+    <string name="cf_guide">How to get an API token</string>
+    <string name="cf_open_token">Open the API token page</string>
+    <string name="cf_token">Cloudflare API token</string>
+    <string name="cf_sign_in">Sign in</string>
+    <string name="cf_sign_out">Sign out</string>
+    <string name="cf_signed_in">Signed in: %1$s</string>
+    <string name="cf_choose_account">Choose a Cloudflare account</string>
+    <string name="cf_no_account">This token cannot see any account.</string>
+    <string name="cf_checking">Checking with Cloudflare…</string>
+    <string name="cf_worker_name">Worker name</string>
+    <string name="cf_worker_name_help">a-z, 0-9 and “-”. A Worker with the same name is overwritten.</string>
+    <string name="cf_subdomain">New workers.dev subdomain</string>
+    <string name="cf_bad_name">Invalid Worker name.</string>
+    <string name="cf_bad_subdomain">Enter a valid subdomain (a-z, 0-9, “-”).</string>
+    <string name="cf_proxyip">PROXYIP (optional)</string>
+    <string name="cf_proxyip_help">Used in Blind mode for sites behind Cloudflare. Leave empty for the public defaults, or enter host:port (comma separated), or “off”. A PROXYIP is run by a third party: it sees the site name and your traffic volume, not the HTTPS content.</string>
+    <string name="cf_deploy">Deploy Worker</string>
+    <string name="cf_deploying">Deploying the Worker…</string>
+    <string name="cf_waiting">Waiting for the Worker to answer…</string>
+    <string name="cf_not_ready">%1$s is deployed but not answering yet. If connecting fails, retry in a few minutes.</string>
+    <string name="cf_done">Now using %1$s</string>
+    <string name="err_no_worker">No server yet. Open Settings and set up a Cloudflare Worker, or choose Direct.</string>
+    <string name="token_step_1">1. Open the API token page and tap “Create token”.</string>
+    <string name="token_step_2">2. Enter a name, then choose the “Edit Cloudflare Workers” template.</string>
+    <string name="token_step_3">3. Tap the pencil on “Zone policy” and on “Account policy” to edit them.</string>
+    <string name="token_step_4">4. Zone policy: choose “All zones”.</string>
+    <string name="token_step_5">5. Account policy: choose “All accounts”.</string>
+    <string name="token_step_6">6. Leave IP filtering empty and tap “Continue to summary”.</string>
+    <string name="token_step_7">7. Check the summary and tap “Create Token”.</string>
+    <string name="token_step_8">8. Copy the token now (it is shown only once) and paste it into the app. Never share it.</string>
 </resources>

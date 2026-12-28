@@ -29,6 +29,8 @@ android {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
+    // The app deploys worker/worker.js itself (CloudflarePage): one source for both
+    sourceSets.getByName("main").assets.srcDir("../worker")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

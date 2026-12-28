@@ -117,6 +117,7 @@ open class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TOKEN_URL = "https://dash.cloudflare.com/profile/api-tokens"
         const val ACTION_SHOW_DOWNLOADS = "com.huskydg.vnptbrowser.action.SHOW_DOWNLOADS"
         const val ACTION_STOP_VPN = "com.huskydg.vnptbrowser.action.STOP_VPN"
         private const val EXTRA_SHOW_PROFILES = "show_profiles"
@@ -307,6 +308,10 @@ open class MainActivity : AppCompatActivity() {
         // was ready, and the WebView browser process idled with no WebView -> native SIGTRAP after ~10 s.
         if (tabs.isEmpty()) newTab(null)
         container.post { sweepProfiles() } // temporary profiles left by a killed app (after the UI is up)
+        // A fresh install has no server of its own yet: Direct until the user sets one up
+        if (!store.welcomed && store.isMain && store.connectionUntouched && !SecondWindow.active && !webApp) {
+            store.workerHost = ""; store.mode = Store.MODE_DIRECT
+        }
         startEngine(reuse = Engine.vpnActive() || ((instances.size > 1 || Downloads.active()) && Engine.proxyPort() != 0L)) // already running
         takeLink(intent)
         if (intent.action == ACTION_SHOW_DOWNLOADS) wantDownloads = true
@@ -319,8 +324,44 @@ open class MainActivity : AppCompatActivity() {
         store.welcomed = true
         showPage {
             IntroPage(Ui(this, pal), { setDefaultBrowser() },
-                guide = { closePage(); linkUrl = Store.REPO_URL; openLink() }, done = { closePage() })
+                guide = { closePage(); linkUrl = Store.REPO_URL; openLink() },
+                setup = { showCloudflare() }, direct = { closePage(); useDirect() })
         }
+    }
+
+    // ---- the user's own server ----
+    private fun showCloudflare() = showPage {
+        CloudflarePage(Ui(this, pal), CfLogin(this, store.profileId), store.mode, store.workerHost, store.workerSecret,
+            openTokenPage = { openTokenPage() },
+            onDeployed = { host, secret, mode -> useWorker(host, secret, mode) },
+            onDirect = { closePage(); useDirect() }, onClose = { closePage() })
+    }
+
+    /** Another browser if there is one, so the setup page stays where it is; else a tab here. */
+    private fun openTokenPage() {
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(TOKEN_URL))
+        val others = packageManager.queryIntentActivities(view, 0).any { it.activityInfo.packageName != packageName }
+        if (others) {
+            val chooser = Intent.createChooser(view, getString(R.string.cf_open_token))
+            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(this, MainActivity::class.java)))
+            startActivity(chooser)
+        } else { closePage(); linkUrl = TOKEN_URL; openLink() }
+    }
+
+    private fun useWorker(host: String, secret: String, mode: Int) {
+        if (!store.isMain) store.useOwnConnection(true)
+        store.workerHost = host; store.workerSecret = secret; store.mode = mode
+        if (!live) return
+        if (page is CloudflarePage) closePage()
+        toast(getString(R.string.cf_done, host))
+        startEngine()
+    }
+
+    private fun useDirect() {
+        if (store.mode == Store.MODE_DIRECT) return
+        if (!store.isMain) store.useOwnConnection(true)
+        store.mode = Store.MODE_DIRECT
+        startEngine()
     }
 
     private val roleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -365,7 +406,7 @@ open class MainActivity : AppCompatActivity() {
         val u = linkUrl ?: return
         if (!ready || locked() || pickerOpen) return
         linkUrl = null
-        if (page !is IntroPage) closePage()
+        if (page !is IntroPage && page !is CloudflarePage) closePage()
         exitFullscreen()
         if (webApp && cur != null) { cur?.web?.loadUrl(u); return } // a web app has one window: load into it
         newTab(u)
@@ -1824,6 +1865,10 @@ open class MainActivity : AppCompatActivity() {
             h3Sw.visibility = if (eng) View.VISIBLE else View.GONE
             vpnLabel.visibility = if (eng) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
         }
+        val cfBtn = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.cf_manage); isAllCaps = false
+            setOnClickListener { dlg?.dismiss(); showCloudflare() }
+        }.also { box.addView(it, box.indexOfChild(modeInfo) + 1, LinearLayout.LayoutParams(-1, -2)) }
         showModeInfo()
         // User profile: inherit the whole connection from the main profile (fields shown read-only) or keep its own
         val mainSt = if (store.isMain) store else Store(this, Store.MAIN)
@@ -1888,6 +1933,8 @@ open class MainActivity : AppCompatActivity() {
                 if (darkChanged) applyNightMode()
                 recolor()
                 if (changed) startEngine()  // also ends VPN Mode: the SOCKS5 inbound belongs to the engine
+                // Compat / Blind without a server: offer to set one up
+                if (changed && store.mode < Store.MODE_DIRECT && store.workerHost.isBlank()) showCloudflare()
             }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
@@ -2040,6 +2087,7 @@ open class MainActivity : AppCompatActivity() {
         ready = false
         setStatus(0)
         if (store.mode >= Store.MODE_DIRECT) { startNoEngine(); return }
+        if (store.workerHost.isBlank()) { try { Engine.stop() } catch (_: Throwable) {}; setStatus(2); showError(getString(R.string.err_no_worker)); return }
         val worker = store.workerHost; val ip = store.outboundHost
         val mode = store.mode; val secret = store.workerSecret
         Executors.newSingleThreadExecutor().execute {

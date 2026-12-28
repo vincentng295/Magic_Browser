@@ -8,9 +8,9 @@ import android.widget.ScrollView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.R as MR
 
-/** First launch: what the browser does, the shared test server warning, and "set as default". */
+/** First launch: what the browser does, "set up your own server or go Direct", and "set as default". */
 class IntroPage(
-    private val ui: Ui, setDefault: () -> Unit, guide: () -> Unit, private val done: () -> Unit,
+    private val ui: Ui, setDefault: () -> Unit, guide: () -> Unit, setup: () -> Unit, direct: () -> Unit,
 ) : Page {
     private val ctx = ui.ctx
     private val pal = ui.pal
@@ -29,7 +29,8 @@ class IntroPage(
         col.addView(ui.tv(ctx.getString(R.string.welcome_msg, Store.REPO_URL), 13f, pal.onSurfaceVariant).apply {
             background = ui.shape(pal.surfaceContainer, 16); setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12); bottomMargin = ui.dp(16) })
-        col.addView(MaterialButton(ctx).apply { setText(R.string.intro_start); setOnClickListener { done() } })
+        col.addView(MaterialButton(ctx).apply { setText(R.string.intro_setup); setOnClickListener { setup() } })
+        col.addView(outlined(R.string.cf_direct, direct))
         col.addView(outlined(R.string.intro_default, setDefault))
         col.addView(outlined(R.string.welcome_open_guide, guide))
         addView(col)

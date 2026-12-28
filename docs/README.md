@@ -41,6 +41,15 @@ ECH only hides the Worker's name from your **network provider**; it hides nothin
 account. If you absolutely must use someone else's Worker, don't log in or enter sensitive information. Conversely, if you share
 your own Worker with others, they are putting all of their browsing data in your hands.
 
+## Set up from inside the app
+
+The first launch offers **Set up my own server** or **Direct** (no server, the default until you set one up). Later: Settings → Connection → **Set up / manage Cloudflare Worker**.
+
+1. Sign in with a Cloudflare API token ("Edit Cloudflare Workers" template; the app shows screenshots). It is encrypted with the Android Keystore, only sent to `api.cloudflare.com`, and each user profile signs in and out on its own.
+2. Choose a Worker name and Compat or Blind, then **Deploy**. The app uploads [`worker/worker.js`](../worker/worker.js) with a random `SECRET` that protects both modes. Deploying again over the Worker in use keeps its secret; to use it on another device, copy the hostname and secret there.
+
+In Blind mode, TLS sites behind Cloudflare go through a **PROXYIP** (public defaults, your own, or `off`). It is run by a third party: it sees the site name and traffic volume, not the HTTPS content.
+
 ## Deploy your own Worker
 You need a Cloudflare account (the free plan is enough; limit of ~100,000 requests/day).
 

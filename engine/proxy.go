@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -25,6 +26,36 @@ func stripHop(h http.Header) {
 	for _, k := range hopByHop {
 		h.Del(k)
 	}
+}
+
+// authorize adds the secret to a Compat request, only for a Worker that says it checks it (see detectCompatAuth):
+// an older worker.js would pass the header on to the destination site.
+func (e *core) authorize(h http.Header) {
+	h.Del("X-Proxy-Secret")
+	if e.compatAuth.Load() {
+		h.Set("X-Proxy-Secret", e.secret)
+	}
+}
+
+// detectCompatAuth asks /_health whether the Worker's SECRET variable guards Compat too.
+func (e *core) detectCompatAuth(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://"+e.workerHost+"/_health", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "")
+	resp, err := e.rt.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var health struct {
+		CompatSecret bool `json:"compat_secret"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&health) == nil { // not JSON: an older worker.js
+		e.compatAuth.Store(health.CompatSecret)
+	}
+	return nil
 }
 
 // scrub: removes "Android WebView" fingerprints (Google blocks sign-in from embedded WebViews).
@@ -179,6 +210,7 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	if !local {
 		out.Host = e.workerHost
 		out.Header.Set("X-Original-Host", host)
+		e.authorize(out.Header)
 	}
 
 	route := "compat"
@@ -255,6 +287,7 @@ func (e *core) forwardWS(w http.ResponseWriter, r *http.Request, upURL string) {
 	out.Header = r.Header.Clone() // keep Upgrade, Connection, Sec-WebSocket-*, Origin
 	scrub(out.Header)
 	out.Host = e.workerHost
+	e.authorize(out.Header)
 	if err := out.Write(up); err != nil {
 		up.Close()
 		http.Error(w, e.pageErr(r.Host, err), 502)

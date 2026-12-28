@@ -41,6 +41,15 @@ ECH chỉ giấu tên Worker khỏi **nhà mạng**, không giấu gì khỏi **
 tài khoản nào. Nếu buộc phải dùng Worker của người khác, đừng đăng nhập hay nhập thông tin nhạy cảm. Ngược lại, nếu bạn chia sẻ
 Worker của mình cho người khác, họ cũng đang đặt toàn bộ dữ liệu duyệt web vào tay bạn.
 
+## Dựng Worker ngay trong app
+
+Lần mở đầu tiên app hỏi **Dựng server riêng** hay **Direct** (không server, là mặc định cho tới khi bạn dựng). Về sau: Cài đặt → Kết nối → **Dựng / quản lý Cloudflare Worker**.
+
+1. Đăng nhập bằng Cloudflare API token (mẫu "Edit Cloudflare Workers"; app có ảnh hướng dẫn). Token được mã hóa bằng Android Keystore, chỉ gửi tới `api.cloudflare.com`, mỗi hồ sơ người dùng đăng nhập/đăng xuất riêng.
+2. Chọn tên Worker và Compat hoặc Blind rồi **Dựng Worker**. App tải [`worker/worker.js`](../worker/worker.js) lên kèm `SECRET` ngẫu nhiên bảo vệ cả hai chế độ. Dựng lại đè lên Worker đang dùng thì giữ nguyên secret; muốn dùng trên máy khác, chép hostname và secret sang đó.
+
+Ở chế độ Blind, site TLS nằm sau Cloudflare đi qua **PROXYIP** (mặc định công cộng, của riêng bạn, hoặc `off`). PROXYIP do bên thứ ba vận hành: họ thấy tên site và dung lượng, không thấy nội dung HTTPS.
+
 ## Tự dựng Worker riêng
 Cần tài khoản Cloudflare (gói miễn phí đủ dùng; giới hạn ~100.000 request/ngày).
 

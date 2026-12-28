@@ -6,12 +6,14 @@
 //            TLS runs end-to-end between the browser and the destination site; the Worker only sees ciphertext.
 //            Over HTTP/3 the same relay is a streaming POST /_t (Content-Type: application/grpc): request body = upload,
 //            response body = one 0x00 byte once connected, then the download.
+//            Cloudflare-hosted targets on port 443 can't be reached with connect(), so they go through a PROXYIP
+//            (a third-party TCP forwarder that routes by SNI). TLS stays end-to-end: it sees the site name, not content.
 //   Health : GET /_health  ->  JSON, used by the app's "Connection test" to check this version is deployed.
 //
 // Errors are always JSON { ok:false, code, message } with the HTTP status below and an `X-Proxy-Error: <code>` header:
 //   400 missing_url        Compat: path is not /https://host/...
 //   400 bad_target         Blind: missing/invalid h or p
-//   403 forbidden          Blind: wrong or missing secret (k)
+//   403 forbidden          wrong or missing secret (Blind: k; Compat: X-Proxy-Secret, only with the SECRET variable)
 //   403 target_not_allowed Blind: Workers refused the destination (e.g. Cloudflare-hosted sites)
 //   426 upgrade_required   Blind: request was neither a WebSocket upgrade nor a streaming POST
 //   502 connect_failed     Blind: TCP connect to the destination failed (message has the reason)
@@ -19,21 +21,36 @@
 //   504 connect_timeout    Blind: destination did not accept the TCP connection in time
 //   500 internal           unexpected Worker exception
 //
-// Deploy: Workers & Pages -> Create Worker -> Edit code -> paste this file -> Deploy.
+// Deploy: Workers & Pages -> Create Worker -> Edit code -> paste this file -> Deploy. (The app can also do it for you.)
+// Optional variables: SECRET (protects both modes), PROXYIP ("host:port,host:port", or "off").
 
 import { connect } from 'cloudflare:sockets'
 
-const VERSION = 4
+const VERSION = 5
 const CONNECT_TIMEOUT_MS = 10000
 
 // Optional shared secret for Blind mode (the TCP relay is more abusable than an HTTP proxy).
 // Leave '' to disable; otherwise set the same value in the app (Settings -> Worker secret).
 const SECRET = ''
 
+const DEFAULT_PROXY_IPS = ['ProxyIP.SG.CMLiussss.net:443', 'ProxyIP.HK.CMLiussss.net:443']
+const PROXY_CONNECT_TIMEOUT_MS = 4000
+
+// https://www.cloudflare.com/ips/ (plus the 1.1.1.1 resolvers)
+const CF_V4 = [
+  '1.1.1.1/32', '1.0.0.1/32', '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
+  '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22',
+  '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+].map(c => { const [ip, bits] = c.split('/'); return [ipv4(ip), Number(bits)] })
+// The IPv6 ranges, as prefixes of the first 32 bits (the /29 one spans 2a06:98c0 - 2a06:98c7)
+const CF_V6 = /^(2400:cb00|2606:4700|2803:f800|2405:b500|2405:8100|2a06:98c[0-7]|2c0f:f248):/i
+
+const cfCache = new Map() // host -> { cf, exp }
+
 // Headers that reveal "WebView" / proxy traces: Google uses them to block sign-in
 const DROP_HEADERS = [
   'x-original-host', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip',
-  'sec-ch-ua', 'sec-ch-ua-full-version-list',
+  'sec-ch-ua', 'sec-ch-ua-full-version-list', 'x-proxy-secret',
 ]
 
 function fail(status, code, message, extra) {
@@ -44,16 +61,21 @@ function fail(status, code, message, extra) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     try {
       const url = new URL(request.url)
       if (url.pathname === '/_health') {
         return new Response(JSON.stringify({
-          ok: true, version: VERSION, modes: ['compat', 'blind'], secret: !!SECRET,
+          ok: true, version: VERSION, modes: ['compat', 'blind'], secret: !!((env && env.SECRET) || SECRET),
+          compat_secret: !!(env && env.SECRET), proxyip: proxyIpList(env).length > 0,
           colo: (request.cf && request.cf.colo) || null,
         }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
       }
-      if (url.pathname === '/_t') return await handleTunnel(request, url)
+      if (url.pathname === '/_t') return await handleTunnel(request, url, env)
+      // Only the SECRET variable guards Compat: the constant above keeps meaning "Blind only".
+      if (env && env.SECRET && request.headers.get('x-proxy-secret') !== env.SECRET) {
+        return fail(403, 'forbidden', 'Missing or wrong secret')
+      }
       return await handleProxy(request, url)
     } catch (e) {
       return fail(500, 'internal', String((e && e.message) || e))
@@ -62,12 +84,13 @@ export default {
 }
 
 // ======================== Blind mode: WebSocket <-> TCP relay ========================
-async function handleTunnel(request, url) {
+async function handleTunnel(request, url, env) {
   const stream = request.method === 'POST' && !!request.body
   if (!stream && (request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
     return fail(426, 'upgrade_required', 'Expected a WebSocket upgrade or a streaming POST')
   }
-  if (SECRET && url.searchParams.get('k') !== SECRET) {
+  const secret = (env && env.SECRET) || SECRET
+  if (secret && url.searchParams.get('k') !== secret) {
     return fail(403, 'forbidden', 'Missing or wrong secret')
   }
   const host = url.searchParams.get('h') || ''
@@ -75,24 +98,36 @@ async function handleTunnel(request, url) {
   if (!host || !(port > 0 && port < 65536)) return fail(400, 'bad_target', 'Need ?h=<host>&p=<port>')
 
   // Connect first so a failure becomes a clean HTTP error instead of a dead WebSocket.
-  // Note: Workers cannot open sockets to Cloudflare-hosted sites, so those fail here.
-  let sock, timer
-  try {
-    sock = connect({ hostname: host, port })
-    await Promise.race([
-      sock.opened,
-      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('__timeout__')), CONNECT_TIMEOUT_MS) }),
-    ])
-  } catch (e) {
-    try { sock && sock.close() } catch (_) {}
-    const msg = String((e && e.message) || e)
-    if (msg === '__timeout__') return fail(504, 'connect_timeout', `${host}:${port} did not accept the connection within ${CONNECT_TIMEOUT_MS / 1000}s`)
-    if (/cloudflare|not allowed|blocked|prohibited/i.test(msg)) {
-      return fail(403, 'target_not_allowed', msg, { hint: 'Workers cannot connect to Cloudflare-hosted sites' })
+  // Workers cannot open sockets to Cloudflare-hosted sites: TLS ones (443) go through a PROXYIP instead.
+  const proxies = port === 443 ? proxyIpList(env) : []
+  let viaProxy = proxies.length > 0 && await isCloudflare(host)
+  let sock, error
+  if (!viaProxy) {
+    try {
+      sock = await openSocket({ hostname: host, port }, CONNECT_TIMEOUT_MS)
+    } catch (e) {
+      error = String((e && e.message) || e)
+      // Not recognised by address, but refused like a Cloudflare site
+      viaProxy = proxies.length > 0 && isRefusal(error)
     }
-    return fail(502, 'connect_failed', msg)
-  } finally {
-    clearTimeout(timer)
+  }
+  if (viaProxy) {
+    for (const proxy of proxies) {
+      try {
+        sock = await openSocket(proxy, PROXY_CONNECT_TIMEOUT_MS)
+        break
+      } catch (e) {
+        error = `PROXYIP ${proxy.hostname}: ${String((e && e.message) || e)}`
+      }
+    }
+  }
+  if (!sock) {
+    // With no usable PROXYIP the app still has its Compat fallback, which keys on target_not_allowed
+    if (viaProxy || isRefusal(error)) {
+      return fail(403, 'target_not_allowed', error, { hint: 'Workers cannot connect to Cloudflare-hosted sites' })
+    }
+    if (error === '__timeout__') return fail(504, 'connect_timeout', `${host}:${port} did not accept the connection within ${CONNECT_TIMEOUT_MS / 1000}s`)
+    return fail(502, 'connect_failed', error)
   }
 
   if (stream) return streamTunnel(request, sock)
@@ -138,6 +173,69 @@ async function handleTunnel(request, url) {
   })).catch(closeAll)
 
   return new Response(null, { status: 101, webSocket: client })
+}
+
+// ======================== Connecting, PROXYIP ========================
+async function openSocket(address, timeoutMs) {
+  let sock, timer
+  try {
+    sock = connect(address)
+    await Promise.race([
+      sock.opened,
+      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('__timeout__')), timeoutMs) }),
+    ])
+    return sock
+  } catch (e) {
+    try { sock && sock.close() } catch (_) {}
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function isRefusal(message) {
+  return /cloudflare|not allowed|blocked|prohibited/i.test(message || '')
+}
+
+function proxyIpList(env) {
+  const set = String((env && env.PROXYIP) || '').trim()
+  if (set.toLowerCase() === 'off') return []
+  return (set ? set.split(',') : DEFAULT_PROXY_IPS).map(item => {
+    const m = item.trim().match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/)
+    return m && { hostname: m[1], port: Number(m[2]) || 443 }
+  }).filter(Boolean)
+}
+
+function ipv4(s) {
+  const p = s.split('.')
+  if (p.length !== 4 || !p.every(x => /^\d{1,3}$/.test(x) && Number(x) < 256)) return null
+  return p.reduce((n, x) => n * 256 + Number(x), 0)
+}
+
+function isCloudflareIp(host) {
+  if (host.includes(':')) return CF_V6.test(host.replace(/^\[/, ''))
+  const ip = ipv4(host)
+  return ip !== null && CF_V4.some(([net, bits]) => Math.floor(ip / 2 ** (32 - bits)) === Math.floor(net / 2 ** (32 - bits)))
+}
+
+// Is host (a name or an IP) served from Cloudflare addresses? Names are looked up over DoH and cached.
+async function isCloudflare(host) {
+  if (host.includes(':') || ipv4(host) !== null) return isCloudflareIp(host)
+  const hit = cfCache.get(host)
+  if (hit && hit.exp > Date.now()) return hit.cf
+  try {
+    const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`, {
+      headers: { accept: 'application/dns-json' },
+      signal: AbortSignal.timeout(3000),
+    })
+    if (!res.ok) return false
+    const cf = ((await res.json()).Answer || []).some(a => a.type === 1 && isCloudflareIp(a.data))
+    if (cfCache.size >= 2000) cfCache.clear()
+    cfCache.set(host, { cf, exp: Date.now() + 300000 })
+    return cf
+  } catch (_) {
+    return false // try the direct connection
+  }
 }
 
 // ======================== Blind mode: streaming POST <-> TCP relay ========================

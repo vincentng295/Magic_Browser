@@ -25,6 +25,7 @@ type core struct {
 	fmu                         sync.Mutex // guards fip: the resolved forced host, pinned for the life of the engine (resolve.go)
 	fips                        []string
 	secret                      string
+	compatAuth                  atomic.Bool // send the secret with Compat requests (proxy.go)
 	mode                        int
 	host                        string
 	dohc                        *http.Client
@@ -164,6 +165,11 @@ func Probe() string {
 	c.Close()
 	if !st.ECHAccepted {
 		return "ECH not accepted"
+	}
+	if cur.secret != "" {
+		if err := cur.detectCompatAuth(ctx); err != nil {
+			return err.Error()
+		}
 	}
 	return ""
 }

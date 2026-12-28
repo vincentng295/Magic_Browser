@@ -87,6 +87,8 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var workerSecret: String
         get() = rc("secret").getString("secret", "")!!
         set(v) = sp.edit().putString("secret", v).apply()
+    /** Nothing chosen about the connection yet (a fresh install). */
+    val connectionUntouched: Boolean get() = !main.contains("worker") && !main.contains("mode")
     /** Parallel connections per download (1 = off). */
     var dlThreads: Int
         get() = rd("dl_threads").getInt("dl_threads", 4)
@@ -244,6 +246,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         fun removeProfile(ctx: Context, id: String) {
             saveProfiles(ctx, profiles(ctx).filter { it.id != id })
             ctx.deleteSharedPreferences(PROFILE_SP + id)
+            CfLogin.remove(ctx, id)
         }
     }
 

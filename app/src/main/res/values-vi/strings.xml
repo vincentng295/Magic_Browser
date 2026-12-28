@@ -53,7 +53,7 @@
     <string name="font_size">Cỡ chữ: %1$d%%</string>
     <string name="label_connection">Kết nối</string>
     <string name="mode_compat_info">Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, nhưng chủ Worker thấy toàn bộ nội dung.</string>
-    <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Site mà Worker không nối được (như site sau Cloudflare) sẽ chuyển sang Compat, khi đó Worker xem được nội dung. Dễ bị Google chặn đăng nhập hơn.</string>
+    <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Site sau Cloudflare đi qua PROXYIP; site khác mà Worker không nối được sẽ chuyển sang Compat, khi đó Worker xem được nội dung. Dễ bị Google chặn đăng nhập hơn.</string>
     <string name="field_forced_ip">Outbound domain (để trống = hostname của Worker)</string>
     <string name="field_secret">Worker secret (Blind, tùy chọn)</string>
     <string name="settings">Cài đặt</string>
@@ -90,7 +90,7 @@
     <string name="vpn_notif_text">Thiết bị đang đi qua Magic Browser (Magic V2Ray)</string>
     <string name="vpn_notif_stop">Dừng</string>
     <string name="welcome_title">Chào mừng đến với Magic Browser</string>
-    <string name="welcome_msg">Mặc định app dùng server thử nghiệm dùng chung (http-proxy.thevi917.workers.dev). Vì nhiều người cùng dùng để test nên dễ bị rate limit, và do server của người khác nên không đảm bảo bảo mật cho dữ liệu của bạn.\n\nKhuyên bạn nên tự dựng server riêng (miễn phí trên Cloudflare Workers). Hướng dẫn xem tại:\n%1$s\n\nSau đó nhập hostname Worker của bạn trong Cài đặt → Kết nối.</string>
+    <string name="welcome_msg">Dựng server riêng trên Cloudflare Workers để dùng chế độ Compat hoặc Blind, hoặc bỏ qua và duyệt web bằng kết nối trực tiếp. Có thể đổi sau trong Cài đặt → Kết nối. Hướng dẫn:\n%1$s</string>
     <string name="welcome_open_guide">Xem hướng dẫn</string>
     <string name="welcome_later">Để sau</string>
     <string name="page_history">Nhật ký</string>
@@ -276,7 +276,6 @@
     <string name="intro_adblock_sub">Bộ lọc dùng lõi uBlock Origin</string>
     <string name="intro_profiles">Hồ sơ người dùng</string>
     <string name="intro_profiles_sub">Cookie và cài đặt riêng, có thể đặt mật khẩu</string>
-    <string name="intro_start">Bắt đầu</string>
     <string name="intro_default">Đặt làm trình duyệt mặc định</string>
     <string name="menu_default_browser">Đặt làm trình duyệt mặc định</string>
     <string name="default_browser_done">Magic Browser đang là trình duyệt mặc định</string>
@@ -374,4 +373,40 @@
     <string name="lp_copied">Đã sao chép</string>
     <string name="lp_opened_background">Đã mở trong tab nền</string>
     <string name="lp_search_tab">Tìm trong tab mới</string>
+    <string name="intro_setup">Dựng server riêng (Compat / Blind)</string>
+    <string name="cf_direct">Dùng kết nối trực tiếp (Direct)</string>
+    <string name="cf_manage">Dựng / quản lý Cloudflare Worker</string>
+    <string name="cf_title">Server của bạn</string>
+    <string name="cf_intro">Magic Browser có thể chạy qua một Cloudflare Worker trong chính tài khoản của bạn (gói miễn phí, khoảng 100.000 request/ngày). Nếu không dựng, trình duyệt kết nối thẳng bằng IP thật của bạn.</string>
+    <string name="cf_token_help">Tạo Cloudflare API Token theo mẫu “Edit Cloudflare Workers” rồi dán vào đây. Token được mã hóa trên máy này, chỉ gửi tới api.cloudflare.com, và mỗi hồ sơ người dùng đăng nhập riêng.</string>
+    <string name="cf_guide">Hướng dẫn lấy API token</string>
+    <string name="cf_open_token">Mở trang tạo API token</string>
+    <string name="cf_token">Cloudflare API token</string>
+    <string name="cf_sign_in">Đăng nhập</string>
+    <string name="cf_sign_out">Đăng xuất</string>
+    <string name="cf_signed_in">Đã đăng nhập: %1$s</string>
+    <string name="cf_choose_account">Chọn tài khoản Cloudflare</string>
+    <string name="cf_no_account">Token này không thấy tài khoản nào.</string>
+    <string name="cf_checking">Đang kiểm tra với Cloudflare…</string>
+    <string name="cf_worker_name">Tên Worker</string>
+    <string name="cf_worker_name_help">a-z, 0-9 và “-”. Worker trùng tên sẽ bị ghi đè.</string>
+    <string name="cf_subdomain">Subdomain workers.dev mới</string>
+    <string name="cf_bad_name">Tên Worker không hợp lệ.</string>
+    <string name="cf_bad_subdomain">Nhập subdomain hợp lệ (a-z, 0-9, “-”).</string>
+    <string name="cf_proxyip">PROXYIP (tùy chọn)</string>
+    <string name="cf_proxyip_help">Dùng ở chế độ Blind cho các site nằm sau Cloudflare. Để trống để dùng PROXYIP công cộng mặc định, hoặc nhập host:port (cách nhau bằng dấu phẩy), hoặc “off”. PROXYIP do bên thứ ba vận hành: họ thấy tên site và dung lượng, không thấy nội dung HTTPS.</string>
+    <string name="cf_deploy">Dựng Worker</string>
+    <string name="cf_deploying">Đang dựng Worker…</string>
+    <string name="cf_waiting">Đang chờ Worker phản hồi…</string>
+    <string name="cf_not_ready">Đã tải %1$s lên nhưng chưa phản hồi. Nếu chưa kết nối được, hãy thử lại sau vài phút.</string>
+    <string name="cf_done">Đang dùng %1$s</string>
+    <string name="err_no_worker">Chưa có server. Mở Cài đặt để dựng Cloudflare Worker, hoặc chọn Direct.</string>
+    <string name="token_step_1">1. Mở trang API token rồi bấm “Create token”.</string>
+    <string name="token_step_2">2. Đặt tên, sau đó chọn mẫu “Edit Cloudflare Workers”.</string>
+    <string name="token_step_3">3. Bấm biểu tượng bút ở “Zone policy” và “Account policy” để chỉnh.</string>
+    <string name="token_step_4">4. Zone policy: chọn “All zones”.</string>
+    <string name="token_step_5">5. Account policy: chọn “All accounts”.</string>
+    <string name="token_step_6">6. Để trống phần lọc IP rồi bấm “Continue to summary”.</string>
+    <string name="token_step_7">7. Kiểm tra lại rồi bấm “Create Token”.</string>
+    <string name="token_step_8">8. Sao chép token ngay (chỉ hiện một lần) và dán vào app. Đừng chia sẻ token cho ai.</string>
 </resources>
