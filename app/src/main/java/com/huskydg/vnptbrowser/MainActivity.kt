@@ -1892,8 +1892,6 @@ open class MainActivity : AppCompatActivity() {
         val modeInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)) }
             .also { conn.addView(it) }
         fun View.til(): View = generateSequence(this) { it.parent as? View }.first { it is TextInputLayout }
-        val worker = field("Worker hostname", store.workerHost)
-        val secret = field(getString(R.string.field_secret), store.workerSecret)
         val pxHost = field(getString(R.string.field_proxy_host), store.proxyHost)
         val pxPort = field(getString(R.string.field_proxy_port), if (store.proxyPort > 0) store.proxyPort.toString() else "")
             .apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
@@ -1916,7 +1914,7 @@ open class MainActivity : AppCompatActivity() {
         target = conn
         val vpnLabel = label(getString(R.string.label_vpn))
         val vpnInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { conn.addView(it) }
-        // Signed in to Cloudflare: the Worker is managed by the app, only the Address and Spoof SNI can be edited
+        // The Worker is only set up by signing in to Cloudflare: its host is shown, never typed (nor is the secret)
         var inherit = !store.isMain && !store.ownConnection
         fun outlined(res: Int, action: () -> Unit) = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
             setText(res); isAllCaps = false; setOnClickListener { action() }
@@ -1931,15 +1929,20 @@ open class MainActivity : AppCompatActivity() {
         fun signedIn() = login().token() != null
         fun showAccount() {
             val on = signedIn(); val eng = selMode <= 1
-            account.text = getString(R.string.cf_signed_in, login().accountName)
-            account.visibility = if (on && eng) View.VISIBLE else View.GONE
-            manage.setText(if (on && login().deployedHost.isNotEmpty()) R.string.cf_redeploy else R.string.cf_manage)
+            val host = (if (inherit) Store(this, Store.MAIN) else store).workerHost
+            account.text = listOfNotNull(
+                if (on) getString(R.string.cf_signed_in, login().accountName) else null,
+                if (host.isNotBlank()) "Worker: $host" else null).joinToString("\n")
+            account.visibility = if (eng && account.text.isNotEmpty()) View.VISIBLE else View.GONE
+            manage.setText(when {
+                !on -> R.string.cf_sign_in_deploy
+                login().deployedHost.isNotEmpty() -> R.string.cf_redeploy
+                else -> R.string.cf_manage
+            })
             manage.visibility = if (eng || !on) View.VISIBLE else View.GONE
-            signOut.visibility = account.visibility
+            signOut.visibility = if (on && eng) View.VISIBLE else View.GONE
             // the main profile's login is managed from the main profile
             manage.isEnabled = !(on && inherit); signOut.isEnabled = !inherit
-            worker.isEnabled = !inherit && !on
-            secret.til().visibility = if (eng && !on) View.VISIBLE else View.GONE
         }
         fun showModeInfo() {
             modeBtn.text = Store.MODE_NAMES[selMode]; connSum.text = Store.MODE_NAMES[selMode]
@@ -1948,7 +1951,7 @@ open class MainActivity : AppCompatActivity() {
                 Store.MODE_DIRECT -> R.string.mode_direct_info; Store.MODE_HTTP -> R.string.mode_http_info; else -> R.string.mode_socks_info
             })
             val eng = selMode <= 1; val prox = selMode == Store.MODE_HTTP || selMode == Store.MODE_SOCKS
-            listOf(worker, ip, secret).forEach { it.til().visibility = if (eng) View.VISIBLE else View.GONE }
+            ip.til().visibility = if (eng) View.VISIBLE else View.GONE
             listOf(pxHost, pxPort).forEach { it.til().visibility = if (prox) View.VISIBLE else View.GONE }
             listOf(pxUser, pxPass).forEach { it.til().visibility = if (selMode == Store.MODE_HTTP) View.VISIBLE else View.GONE }
             h3Sw.visibility = if (eng) View.VISIBLE else View.GONE
@@ -1961,7 +1964,7 @@ open class MainActivity : AppCompatActivity() {
         showModeInfo()
         // User profile: inherit the whole connection from the main profile (fields shown read-only) or keep its own
         val mainSt = if (store.isMain) store else Store(this, Store.MAIN)
-        val connFields = listOf(worker, ip, secret, pxHost, pxPort, pxUser, pxPass, spoof)
+        val connFields = listOf(ip, pxHost, pxPort, pxUser, pxPass, spoof)
         var ownSpoofOn = spoofSw.isChecked
         var ownSnap: Pair<List<String>, Int>? = null
         var ownH3 = h3Sw.isChecked
@@ -1969,7 +1972,7 @@ open class MainActivity : AppCompatActivity() {
         fun fillConn(src: Store) {
             selMode = src.mode.coerceIn(0, 4)
             h3Sw.isChecked = src.http3; spoofSw.isChecked = src.spoofOn
-            listOf(src.workerHost, src.forcedIp, src.workerSecret, src.proxyHost, if (src.proxyPort > 0) src.proxyPort.toString() else "", src.proxyUser, src.proxyPass, src.spoofDomain)
+            listOf(src.forcedIp, src.proxyHost, if (src.proxyPort > 0) src.proxyPort.toString() else "", src.proxyUser, src.proxyPass, src.spoofDomain)
                 .forEachIndexed { i, t -> connFields[i].setText(t) }
             showModeInfo()
         }
@@ -2005,10 +2008,8 @@ open class MainActivity : AppCompatActivity() {
                     if (!store.isMain) store.useOwnConnection(true) // own connection: starts as a copy, then takes the fields below
                     store.proxyHost = pxHost.text.toString().trim(); store.proxyPort = port
                     store.proxyUser = pxUser.text.toString(); store.proxyPass = pxPass.text.toString()
-                    store.workerHost = worker.text.toString().trim()
                     store.forcedIp = ip.text.toString().trim()
                     store.mode = selMode
-                    store.workerSecret = secret.text.toString().trim()
                     store.http3 = h3Sw.isChecked
                     store.spoofOn = spoofSw.isChecked; store.spoofDomain = spoof.text.toString().trim()
                 }

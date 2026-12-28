@@ -55,7 +55,6 @@
     <string name="mode_compat_info">Compat: the app decrypts HTTPS locally and sends it to the Worker. Google sign-in and picky sites work better, but the Worker owner sees all content.</string>
     <string name="mode_blind_info">Blind: TLS goes straight to the destination site and the Worker only relays encrypted bytes (it only knows host:port). Sites behind Cloudflare go through a PROXYIP; other sites the Worker cannot connect to fall back to Compat, so the Worker can see them. Google may block sign-in more often.</string>
     <string name="field_forced_ip">Address (domain or IP, empty = Worker hostname)</string>
-    <string name="field_secret">Worker secret (Blind, optional)</string>
     <string name="settings">Settings</string>
     <string name="engine_unknown">unknown (not Chromium?)</string>
     <string name="engine_info_hint">Change Chromium: Settings &gt; Developer options &gt; WebView implementation.</string>
@@ -420,4 +419,5 @@
     <string name="settings_advanced_sub">Forced IP, HTTP/3, Spoof SNI</string>
     <string name="tile_shortcut">Shortcut</string>
     <string name="tile_userscript">User script</string>
+    <string name="cf_sign_in_deploy">Sign in to set up a Worker</string>
 </resources>

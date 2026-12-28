@@ -22,6 +22,7 @@ data class UserProfile(val id: String, val name: String, val window: Int = 1)
  * downloads and the fingerprint seed are never inherited: each profile has its own.
  */
 class Store(ctx: Context, val profileId: String = activeId(ctx)) {
+    private val app = ctx.applicationContext
     private val main = ctx.getSharedPreferences("vnpt", Context.MODE_PRIVATE)
     val isMain = profileId == MAIN
     /** Main profile: the main file. Other profiles: their own file (overrides + their own data). */
@@ -54,8 +55,20 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     /** Drops every override: the profile follows the main profile again. Its own data is kept. */
     fun resetToMain() { if (!isMain) sp.edit().apply { SETTING_KEYS.forEach { remove(it) }; remove("conn_own") }.apply() }
 
+    /**
+     * "" unless the saved Worker was deployed by a Cloudflare login that is still signed in (this profile's, or the
+     * main one whose connection was copied). A hostname typed in by older versions is ignored.
+     */
     var workerHost: String
-        get() = rc("worker").getString("worker", "http-proxy.thevi917.workers.dev")!!
+        get() {
+            val host = rc("worker").getString("worker", "")!!
+            if (host.isEmpty()) return ""
+            val usable = listOf(profileId, MAIN).distinct().any { id ->
+                val login = CfLogin(app, id)
+                login.deployedHost == host && login.token() != null
+            }
+            return if (usable) host else ""
+        }
         set(v) = sp.edit().putString("worker", v).apply()
     var forcedIp: String
         get() = rc("ip").getString("ip", OUTBOUND_DEFAULT)!!

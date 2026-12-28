@@ -55,7 +55,6 @@
     <string name="mode_compat_info">Compat: ứng dụng giải mã HTTPS cục bộ rồi gửi cho Worker. Đăng nhập Google/site khó tính chạy tốt hơn, nhưng chủ Worker thấy toàn bộ nội dung.</string>
     <string name="mode_blind_info">Blind: TLS đi thẳng tới trang đích, Worker chỉ chuyển byte đã mã hóa (chỉ biết host:port). Site sau Cloudflare đi qua PROXYIP; site khác mà Worker không nối được sẽ chuyển sang Compat, khi đó Worker xem được nội dung. Dễ bị Google chặn đăng nhập hơn.</string>
     <string name="field_forced_ip">Address (domain hoặc IP, để trống = hostname Worker)</string>
-    <string name="field_secret">Worker secret (Blind, tùy chọn)</string>
     <string name="settings">Cài đặt</string>
     <string name="engine_unknown">không xác định (không phải Chromium?)</string>
     <string name="engine_info_hint">Đổi Chromium: Cài đặt &gt; Tùy chọn nhà phát triển &gt; Triển khai WebView.</string>
@@ -420,4 +419,5 @@
     <string name="settings_advanced_sub">IP cố định, HTTP/3, Spoof SNI</string>
     <string name="tile_shortcut">Lối tắt</string>
     <string name="tile_userscript">User script</string>
+    <string name="cf_sign_in_deploy">Đăng nhập để dựng Worker</string>
 </resources>
