@@ -348,7 +348,7 @@
     <string name="field_http3">HTTP/3 (QUIC), falls back to TCP</string>
     <string name="field_fake_ip_on">Fake client IP headers (X-Forwarded-For…)</string>
     <string name="field_fake_ip">Fake IP, empty = random</string>
-    <string name="field_fake_ip_unsupported">Fake IP: update Android System WebView to use it</string>
+    <string name="field_fake_ip_unsupported">Fake IP headers (Blind needs a newer Android System WebView)</string>
     <string name="perm_notify">%1$s wants to send you notifications</string>
     <string name="web_notify_channel">Website notifications</string>
     <string name="site_notifications">Notifications</string>

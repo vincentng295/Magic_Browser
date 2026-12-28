@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,17 +29,28 @@ func stripHop(h http.Header) {
 	}
 }
 
-// authorize adds the secret to a Compat request, only for a Worker that says it checks it (see detectCompatAuth):
+// authorize adds the secret to a Compat request, only for a Worker that says it checks it (see detectWorker):
 // an older worker.js would pass the header on to the destination site.
 func (e *core) authorize(h http.Header) {
 	h.Del("X-Proxy-Secret")
 	if e.compatAuth.Load() {
 		h.Set("X-Proxy-Secret", e.secret)
 	}
+	h.Del("X-Proxy-Fake-IP")
+	if v, _ := fakeIPChoice.Load().(string); v != "" && e.fakeIPAware.Load() {
+		h.Set("X-Proxy-Fake-IP", v)
+	}
 }
 
-// detectCompatAuth asks /_health whether the Worker's SECRET variable guards Compat too.
-func (e *core) detectCompatAuth(ctx context.Context) error {
+// fakeIPChoice: the app's setting for the Worker's client-IP headers ("", "off" or an IP).
+var fakeIPChoice atomic.Value
+
+// SetFakeIP: "off" or the IP the Worker should send in Compat mode. Safe to call at any time.
+func SetFakeIP(v string) { fakeIPChoice.Store(v) }
+
+// detectWorker asks /_health whether the SECRET variable guards Compat too and whether X-Proxy-Fake-IP is understood
+// (an older worker.js would pass either header on to the destination site).
+func (e *core) detectWorker(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://"+e.workerHost+"/_health", nil)
 	if err != nil {
 		return err
@@ -51,9 +63,11 @@ func (e *core) detectCompatAuth(ctx context.Context) error {
 	defer resp.Body.Close()
 	var health struct {
 		CompatSecret bool `json:"compat_secret"`
+		FakeIP       bool `json:"fake_ip"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&health) == nil { // not JSON: an older worker.js
-		e.compatAuth.Store(health.CompatSecret)
+		e.compatAuth.Store(e.secret != "" && health.CompatSecret)
+		e.fakeIPAware.Store(health.FakeIP)
 	}
 	return nil
 }

@@ -21,7 +21,7 @@ Nếu tên khác, xem file engine.aar (classes.jar) để chỉnh.
 | Cách hoạt động | App giải mã HTTPS cục bộ (CA cục bộ) rồi gửi từng request cho Worker để Worker tải trang | TLS đi thẳng từ trình duyệt tới trang đích; Worker chỉ là TCP relay thô (WebSocket ↔ TCP) |
 | Chủ Worker thấy gì | **Tất cả**: URL, nội dung, cookie, mật khẩu | Chỉ `host:port` đích, thời điểm và dung lượng. Trang `http://` thuần thì thấy bản rõ |
 | Đăng nhập Google, site khó tính | Chạy tốt hơn (đã lọc header WebView/proxy) | Có thể bị chặn (không lọc được header bên trong TLS) |
-| Giả IP qua header | Worker gắn (`FAKE_IP`, `NO_SPOOF_IP=1`) | WebView tự gắn `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP` (Cài đặt → Kết nối → Nâng cao). Không áp dụng cho WebSocket; IP nguồn TCP vẫn là Worker / PROXYIP |
+| Giả IP qua header | Worker gắn, theo cài đặt của app (cần worker.js v7; cài đặt app thay cho `FAKE_IP`, `NO_SPOOF_IP`) | WebView tự gắn `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP` (Cài đặt → Kết nối → Nâng cao). Không áp dụng cho WebSocket; IP nguồn TCP vẫn là Worker / PROXYIP |
 | Site nằm sau Cloudflare | Vào được | Vào được: Worker không mở được socket tới đó nên chuyển sang Compat, khi đó **Worker xem được nội dung** (ổ khóa hiện dấu `!`) |
 | CA cục bộ | Có dùng (chỉ tin trong app) | Chỉ dùng khi chuyển sang Compat |
 

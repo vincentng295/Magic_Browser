@@ -21,7 +21,7 @@ If the names differ, inspect `engine.aar` (`classes.jar`) and adjust accordingly
 | How it works | The app decrypts HTTPS locally (local CA) and sends each request to the Worker, which fetches the page | The browser's TLS session runs end-to-end with the destination site; the Worker is a raw TCP relay (WebSocket ↔ TCP) |
 | What the Worker owner sees | **Everything**: URLs, content, cookies, passwords | Only the destination `host:port`, timing and traffic volume. Plain `http://` sites are visible in clear |
 | Google sign-in & picky sites | Works better (WebView/proxy headers are scrubbed) | May be blocked (headers can't be scrubbed inside TLS) |
-| Fake IP headers | Added by the Worker (`FAKE_IP`, `NO_SPOOF_IP=1`) | Added by the WebView: `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP` (Settings → Connection → Advanced). Not on WebSocket; the TCP source IP is still the Worker / PROXYIP |
+| Fake IP headers | Added by the Worker, following the app setting (needs worker.js v7; it overrides `FAKE_IP`, `NO_SPOOF_IP`) | Added by the WebView: `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP` (Settings → Connection → Advanced). Not on WebSocket; the TCP source IP is still the Worker / PROXYIP |
 | Sites behind Cloudflare | Work | Work: the Worker cannot open a socket to them, so they fall back to Compat and the **Worker sees their content** (padlock shows `!`) |
 | Local CA | Used (trusted inside the app only) | Only for the Compat fallback |
 

@@ -1914,7 +1914,7 @@ open class MainActivity : AppCompatActivity() {
         }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val spoof = field(getString(R.string.field_spoof), store.spoofDomain)
         val fakeSw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
-            text = getString(if (FakeIp.supported) R.string.field_fake_ip_on else R.string.field_fake_ip_unsupported)
+            text = getString(R.string.field_fake_ip_on)
             isChecked = store.fakeIpOn; textSize = 15f; setTextColor(pal.onSurface)
         }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val fake = field(getString(R.string.field_fake_ip), store.fakeIp)
@@ -1962,7 +1962,8 @@ open class MainActivity : AppCompatActivity() {
             advHeader.visibility = if (eng) View.VISIBLE else View.GONE
             if (!eng) adv.visibility = View.GONE
             listOf(spoofSw, spoof.til()).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
-            listOf(fakeSw, fake.til()).forEach { it.visibility = if (selMode == Store.MODE_BLIND) View.VISIBLE else View.GONE }
+            listOf(fakeSw, fake.til()).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
+            fakeSw.setText(if (selMode == Store.MODE_BLIND && !FakeIp.supported) R.string.field_fake_ip_unsupported else R.string.field_fake_ip_on)
             showAccount()
         }
         showModeInfo()
@@ -1973,7 +1974,7 @@ open class MainActivity : AppCompatActivity() {
         var ownFakeOn = fakeSw.isChecked
         var ownSnap: Pair<List<String>, Int>? = null
         var ownH3 = h3Sw.isChecked
-        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit; h3Sw.isEnabled = !inherit; spoofSw.isEnabled = !inherit; fakeSw.isEnabled = !inherit && FakeIp.supported; showAccount() }
+        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit; h3Sw.isEnabled = !inherit; spoofSw.isEnabled = !inherit; fakeSw.isEnabled = !inherit; showAccount() }
         fun fillConn(src: Store) {
             selMode = src.mode.coerceIn(0, 4)
             h3Sw.isChecked = src.http3; spoofSw.isChecked = src.spoofOn; fakeSw.isChecked = src.fakeIpOn
@@ -1993,7 +1994,6 @@ open class MainActivity : AppCompatActivity() {
             conn.addView(sw, conn.indexOfChild(modeBtn), LinearLayout.LayoutParams(-1, -2))
             lockConn()
         }
-        if (!FakeIp.supported) fakeSw.isEnabled = false
         modeBtn.setOnClickListener {
             val m = androidx.appcompat.widget.PopupMenu(this, modeBtn)
             Store.MODE_NAMES.forEachIndexed { i, n -> m.menu.add(0, i, i, n) }
@@ -2213,6 +2213,7 @@ open class MainActivity : AppCompatActivity() {
                 val existing = if (reuse) Engine.proxyPort().toInt() else 0
                 Engine.setHTTP3(store.http3)
                 Engine.setSpoofSNI(spoof)
+                Engine.setFakeIP(FakeIp.workerChoice)
                 val port = if (existing != 0) existing else Engine.start((if (SecondWindow.active) java.io.File(filesDir, SecondWindow.SUFFIX).apply { mkdirs() } else filesDir).absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
                 // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Compat fallback
                 caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for the Compat fallback

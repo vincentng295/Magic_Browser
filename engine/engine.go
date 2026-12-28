@@ -27,6 +27,7 @@ type core struct {
 	secret                      string
 	spoof                       string      // decoy SNI, "" = off (decoysni.go)
 	compatAuth                  atomic.Bool // send the secret with Compat requests (proxy.go)
+	fakeIPAware                 atomic.Bool // the Worker understands X-Proxy-Fake-IP
 	mode                        int
 	host                        string
 	dohc                        *http.Client
@@ -168,10 +169,9 @@ func Probe() string {
 	if !st.ECHAccepted {
 		return "ECH not accepted"
 	}
-	if cur.secret != "" {
-		if err := cur.detectCompatAuth(ctx); err != nil {
-			return err.Error()
-		}
+	// Without a secret a failure here only leaves the Worker on its own fake-IP defaults
+	if err := cur.detectWorker(ctx); err != nil && cur.secret != "" {
+		return err.Error()
 	}
 	return ""
 }

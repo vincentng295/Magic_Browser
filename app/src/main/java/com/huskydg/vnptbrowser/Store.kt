@@ -105,7 +105,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var mode: Int
         get() = rc("mode").getInt("mode", 0)
         set(v) = sp.edit().putInt("mode", v).apply()
-    /** Blind mode: the WebView sends fake client-IP headers (see FakeIp). */
+    /** Compat and Blind: send fake client-IP headers (see FakeIp). */
     var fakeIpOn: Boolean
         get() = rc("fakeip_on").getBoolean("fakeip_on", true)
         set(v) = sp.edit().putBoolean("fakeip_on", v).apply()

@@ -24,11 +24,13 @@
 // Deploy: Workers & Pages -> Create Worker -> Edit code -> paste this file -> Deploy. (The app can also do it for you.)
 // Optional variables: SECRET (protects both modes), PROXYIP ("host:port,host:port", or "off"),
 // FAKE_IP (IP sent in the client-IP headers, default: random 203.0.113.x), NO_SPOOF_IP=1 (turn that off).
+// The app's own "fake IP" setting overrides both (request header X-Proxy-Fake-IP).
 // The Worker only spoofs in Compat mode. In Blind mode TLS is end-to-end, so the app adds the headers itself (FakeIp.kt).
+// The same app setting drives both.
 
 import { connect } from 'cloudflare:sockets'
 
-const VERSION = 6
+const VERSION = 7
 const CONNECT_TIMEOUT_MS = 10000
 
 // Optional shared secret for Blind mode (the TCP relay is more abusable than an HTTP proxy).
@@ -78,15 +80,17 @@ function safeSetHeader(headers, name, value) {
   try { headers.set(name, value) } catch (_) {}
 }
 
-function spoofIpHeaders(headers, target, env) {
+// choice: the app's X-Proxy-Fake-IP ("off" or an IP); empty (older app) = follow FAKE_IP / NO_SPOOF_IP
+function spoofIpHeaders(headers, target, env, choice) {
   const hostToSend = target.host
-  if (String((env && env.NO_SPOOF_IP) || '') === '1') {
+  // Always removed, so turning spoofing off never passes on the CF-Connecting-IP the app arrived with
+  for (const h of IP_HEADERS) headers.delete(h)
+  if (choice === 'off' || (!choice && String((env && env.NO_SPOOF_IP) || '') === '1')) {
     headers.set('Host', hostToSend)
     return
   }
-  for (const h of IP_HEADERS) headers.delete(h)
 
-  const ip = fakeIp(env)
+  const ip = /^[0-9a-fA-F:.]{3,45}$/.test(choice) ? choice : fakeIp(env)
   const scheme = target.protocol.replace(':', '')
   headers.set('Host', hostToSend)
   safeSetHeader(headers, 'X-Forwarded-For', ip)
@@ -102,7 +106,7 @@ function spoofIpHeaders(headers, target, env) {
 // Headers that reveal "WebView" / proxy traces: Google uses them to block sign-in
 const DROP_HEADERS = [
   'x-original-host', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip',
-  'sec-ch-ua', 'sec-ch-ua-full-version-list', 'x-proxy-secret',
+  'sec-ch-ua', 'sec-ch-ua-full-version-list', 'x-proxy-secret', 'x-proxy-fake-ip',
 ]
 
 function fail(status, code, message, extra) {
@@ -119,7 +123,7 @@ export default {
       if (url.pathname === '/_health') {
         return new Response(JSON.stringify({
           ok: true, version: VERSION, modes: ['compat', 'blind'], secret: !!((env && env.SECRET) || SECRET),
-          compat_secret: !!(env && env.SECRET), proxyip: proxyIpList(env).length > 0,
+          compat_secret: !!(env && env.SECRET), fake_ip: true, proxyip: proxyIpList(env).length > 0,
           colo: (request.cf && request.cf.colo) || null,
         }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
       }
@@ -333,12 +337,13 @@ async function handleProxy(request, url, env) {
   }
 
   const headers = new Headers(request.headers)
+  const fakeChoice = (request.headers.get('x-proxy-fake-ip') || '').trim()
   for (const h of DROP_HEADERS) headers.delete(h)
   // Drop the WebView package fingerprint but keep a page's own "XMLHttpRequest" (GitHub fragments return 406 without it)
   if ((headers.get('x-requested-with') || '').trim().toLowerCase() !== 'xmlhttprequest') headers.delete('x-requested-with')
 
   try {
-    spoofIpHeaders(headers, new URL(targetUrl), env)
+    spoofIpHeaders(headers, new URL(targetUrl), env, fakeChoice)
 
     // ---- WebSocket: fetch() the target URL with Upgrade, return the 101 response directly (it has .webSocket) ----
     if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
