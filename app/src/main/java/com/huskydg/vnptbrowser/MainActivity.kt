@@ -1909,11 +1909,6 @@ open class MainActivity : AppCompatActivity() {
             text = getString(R.string.field_spoof_on); isChecked = store.spoofOn; textSize = 15f; setTextColor(pal.onSurface)
         }.also { adv.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val spoof = field(getString(R.string.field_spoof), store.spoofDomain)
-        val spoofInfo = TextView(this).apply { setText(R.string.spoof_info); textSize = 12f; setTextColor(pal.onSurfaceVariant) }
-            .also { adv.addView(it) }
-        target = conn
-        val vpnLabel = label(getString(R.string.label_vpn))
-        val vpnInfo = TextView(this).apply { textSize = 12f; setTextColor(pal.onSurfaceVariant); setPadding(0, dp(6), 0, dp(6)); setText(R.string.vpn_info) }.also { conn.addView(it) }
         // The Worker is only set up by signing in to Cloudflare: its host is shown, never typed (nor is the secret)
         var inherit = !store.isMain && !store.ownConnection
         fun outlined(res: Int, action: () -> Unit) = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
@@ -1957,8 +1952,7 @@ open class MainActivity : AppCompatActivity() {
             h3Sw.visibility = if (eng) View.VISIBLE else View.GONE
             advHeader.visibility = if (eng) View.VISIBLE else View.GONE
             if (!eng) adv.visibility = View.GONE
-            vpnLabel.visibility = if (eng || signedIn()) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
-            listOf(spoofSw, spoof.til(), spoofInfo).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
+            listOf(spoofSw, spoof.til()).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
             showAccount()
         }
         showModeInfo()

@@ -78,8 +78,6 @@
     <string name="conn_test_title">Kiểm tra kết nối</string>
     <string name="conn_test_running">Đang kiểm tra…</string>
     <string name="menu_vpn">Chế độ VPN</string>
-    <string name="label_vpn">Chế độ VPN (Magic V2Ray)</string>
-    <string name="vpn_info">Chế độ VPN (khi đã đăng nhập Worker, hoặc ở chế độ Blind) mở SOCKS5 ở 127.x.y.z:port ngẫu nhiên và nhờ Magic V2Ray đưa cả thiết bị qua đó, bật Hijack DNS + FakeDNS và sniffing. Web nằm sau Cloudflare đi thẳng tới Outbound domain; còn lại đi qua Worker. Chỉ TCP (không UDP/QUIC).</string>
     <string name="vpn_needs_blind">Chế độ VPN cần đăng nhập Worker hoặc dùng chế độ Blind (Cài đặt → Kết nối)</string>
     <string name="vpn_needs_mv2r">Hãy cài Magic V2Ray để dùng Chế độ VPN</string>
     <string name="vpn_engine_not_ready">Engine chưa sẵn sàng</string>
@@ -413,7 +411,6 @@
     <string name="cf_sign_out_msg">Đăng xuất? Hồ sơ này sẽ quên token và Worker, chuyển về Direct nếu đang dùng nó. Worker vẫn còn trong tài khoản Cloudflare của bạn.</string>
     <string name="field_spoof_on">Spoof SNI</string>
     <string name="field_spoof">Spoof SNI domain (để trống = dùng Address)</string>
-    <string name="spoof_info">Nếu Address là IP, hãy nhập domain. Nếu Address là domain và có nhập Spoof SNI, app kết nối tới Spoof SNI. SNI thật luôn là Worker (được ECH che). Bật spoof sẽ tắt HTTP/3.</string>
     <string name="settings_general">Chung</string>
     <string name="settings_advanced">Nâng cao</string>
     <string name="settings_advanced_sub">IP cố định, HTTP/3, Spoof SNI</string>
