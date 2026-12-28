@@ -20,6 +20,19 @@ class App : Application() {
         installCrashLog()
     }
 
+    /**
+     * WebView sends X-Requested-With: <package name> on every request, and in Blind mode TLS is end-to-end, so nothing
+     * on the way can strip it. Answer Chromium's own package name lookup with Chrome's instead (as Mihon does).
+     */
+    override fun getPackageName(): String {
+        if (Build.VERSION.SDK_INT >= 26 && Thread.currentThread().stackTrace.any { it.className in CHROMIUM_INFO }) {
+            for (name in listOf("com.android.chrome", "com.android.settings")) {
+                if (runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess) return name
+            }
+        }
+        return super.getPackageName()
+    }
+
     /** Saves the stack trace of an uncaught crash; MainActivity offers to show/copy it at the next launch. */
     private fun installCrashLog() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -31,5 +44,8 @@ class App : Application() {
         }
     }
 
-    companion object { const val CRASH_FILE = "last_crash.txt" }
+    companion object {
+        const val CRASH_FILE = "last_crash.txt"
+        private val CHROMIUM_INFO = setOf("org.chromium.base.BuildInfo", "org.chromium.base.ApkInfo")
+    }
 }

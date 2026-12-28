@@ -47,6 +47,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -998,6 +999,7 @@ open class MainActivity : AppCompatActivity() {
     private fun applyWeb(w: WebView) {
         val d = store.desktop
         w.settings.userAgentString = if (d) DESKTOP_UA else mobileUa
+        hideWebViewBrand(w.settings)
         w.settings.useWideViewPort = d
         w.settings.loadWithOverviewMode = d
         w.settings.mediaPlaybackRequiresUserGesture = !store.bgPlay // Play from the notification has no user gesture
@@ -1005,6 +1007,18 @@ open class MainActivity : AppCompatActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, night())
         }
+    }
+
+    /** Sec-CH-UA and navigator.userAgentData would still name "Android WebView" after the UA string is changed. */
+    private fun hideWebViewBrand(settings: WebSettings) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
+        val meta = WebSettingsCompat.getUserAgentMetadata(settings)
+        val brands = meta.brandVersionList.map {
+            if (it.brand != "Android WebView") it
+            else UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome")
+                .setMajorVersion(it.majorVersion).setFullVersion(it.fullVersion).build()
+        }
+        WebSettingsCompat.setUserAgentMetadata(settings, UserAgentMetadata.Builder(meta).setBrandVersionList(brands).build())
     }
 
     private fun showSiteInfo() {
