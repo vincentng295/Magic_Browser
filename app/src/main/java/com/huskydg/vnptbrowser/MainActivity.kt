@@ -316,10 +316,13 @@ open class MainActivity : AppCompatActivity() {
         takeLink(intent)
         if (intent.action == ACTION_SHOW_DOWNLOADS) wantDownloads = true
         if (intent?.action == ACTION_STOP_VPN) stopVpn(true) // "Stop" in the notification started a fresh Activity
-        if (!store.welcomed && !SecondWindow.active && !webApp) showWelcome()
+        // Upgraded from v7.0 or older: Compat / Blind still selected, but the old typed or built-in Worker is no longer
+        // used. Show the welcome page on every launch until a Worker is set up or Direct is chosen.
+        val oldWorker = store.isMain && store.mode < Store.MODE_DIRECT && store.workerHost.isEmpty()
+        if ((!store.welcomed || oldWorker) && !SecondWindow.active && !webApp) showWelcome()
     }
 
-    /** First launch only: introduces the browser and recommends self-hosting the Worker. */
+    /** First launch, or old Worker settings: introduces the browser and recommends self-hosting the Worker. */
     private fun showWelcome() {
         store.welcomed = true
         showPage {
