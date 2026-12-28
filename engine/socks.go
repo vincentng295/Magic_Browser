@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// VPN Mode: a SOCKS5 inbound for Magic V2Ray (Blind mode only).
+// VPN Mode: a SOCKS5 inbound for Magic V2Ray. It needs a Worker with the /_t relay, whatever mode the browser is in.
 //
 // Magic V2Ray owns the VpnService. It hijacks DNS with FakeDNS and sniffs the TLS/HTTP header (routeOnly off), so the
 // SOCKS5 request that reaches this file carries the real *domain name*, not a fake IP. Each CONNECT is then routed like
@@ -31,14 +31,11 @@ var cfWebPorts = map[string]bool{
 }
 
 // StartVPN opens the SOCKS5 inbound and returns the node uri for Magic V2Ray: socks://127.x.y.z:port.
-// Needs the engine started in Blind mode. Calling it again returns the same uri.
+// Needs a started engine. Calling it again returns the same uri.
 func StartVPN() (string, error) {
 	e := cur
 	if e == nil {
 		return "", errors.New("engine not started")
-	}
-	if e.mode != modeBlind {
-		return "", errors.New("VPN Mode needs Blind mode (the Worker must be a raw TCP relay): switch Settings > Connection to Blind")
 	}
 	e.vpnMu.Lock()
 	defer e.vpnMu.Unlock()
@@ -51,6 +48,9 @@ func StartVPN() (string, error) {
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	e.vpnLn = ln
+	// tunnels can stay silent for minutes: a QUIC connection made from now on keeps itself alive (quicConfig)
+	e.vpnUsed.Store(true)
+	e.h3Close()
 	e.vpnURI = "socks://" + net.JoinHostPort(host, strconv.Itoa(port))
 	xlog("Info", 0, "proxy/socks", "SOCKS5 listening on %s", net.JoinHostPort(host, strconv.Itoa(port)))
 	go func() {

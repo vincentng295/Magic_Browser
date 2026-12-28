@@ -92,7 +92,7 @@ func (e *core) dialH3(ctx context.Context) (*quic.Conn, error) {
 // quicConfig: Blind tunnels can stay silent for minutes (long polling), so that mode pings to keep the connection.
 func (e *core) quicConfig() *quic.Config {
 	c := &quic.Config{MaxIdleTimeout: 20 * time.Second}
-	if e.mode == modeBlind {
+	if e.mode == modeBlind || e.vpnUsed.Load() {
 		c.KeepAlivePeriod = 8 * time.Second
 	}
 	return c

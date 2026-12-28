@@ -344,6 +344,7 @@ open class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.cf_sign_out) { _, _ ->
                 val login = CfLogin(this, store.profileId)
                 val inUse = (store.isMain || store.ownConnection) && login.deployedHost.isNotEmpty() && login.deployedHost == store.workerHost
+                if (Engine.vpnActive()) stopVpn(true)
                 login.signOut()
                 if (inUse) {
                     store.workerHost = ""; store.workerSecret = ""; store.mode = Store.MODE_DIRECT
@@ -1911,7 +1912,7 @@ open class MainActivity : AppCompatActivity() {
             listOf(pxHost, pxPort).forEach { it.til().visibility = if (prox) View.VISIBLE else View.GONE }
             listOf(pxUser, pxPass).forEach { it.til().visibility = if (selMode == Store.MODE_HTTP) View.VISIBLE else View.GONE }
             h3Sw.visibility = if (eng) View.VISIBLE else View.GONE
-            vpnLabel.visibility = if (eng) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
+            vpnLabel.visibility = if (eng || signedIn()) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
             listOf(spoofSw, spoof.til(), spoofInfo).forEach { it.visibility = if (eng) View.VISIBLE else View.GONE }
             showAccount()
         }
@@ -2045,18 +2046,34 @@ open class MainActivity : AppCompatActivity() {
     }
 
     // ============================== VPN Mode (Magic V2Ray) ==============================
-    /** Menu -> VPN Mode: opens the SOCKS5 inbound (Blind mode) and asks Magic V2Ray to route the whole device through it. */
+    /**
+     * Menu -> VPN Mode: opens the SOCKS5 inbound and asks Magic V2Ray to route the whole device through it.
+     * Allowed in any mode while signed in to the Worker's Cloudflare account, else in Blind mode only.
+     */
     private fun toggleVpn() {
         if (SecondWindow.active) { toast(getString(R.string.w2_no_vpn)); return }
         if (Engine.vpnActive()) { stopVpn(true); toast(getString(R.string.vpn_off)); return }
-        if (store.mode != 1) { toast(getString(R.string.vpn_needs_blind)); return }  // Compat, Direct, HTTP and SOCKS5 can't
+        val owner = if (store.isMain || store.ownConnection) store.profileId else Store.MAIN
+        val signedIn = CfLogin(this, owner).token() != null && store.workerHost.isNotBlank()
+        if (store.mode != 1 && !signedIn) { toast(getString(R.string.vpn_needs_blind)); return }
         if (!ready) { toast(getString(R.string.vpn_engine_not_ready)); return }
         if (!MagicV2Ray.installed(this)) { toast(getString(R.string.vpn_needs_mv2r)); return }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             permCb = null; permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) // only for the notification; VPN Mode goes on either way
         }
+        // Direct, HTTP and SOCKS5 run no engine: start one just for the VPN (the browser keeps its own route)
+        val ownEngine = store.mode >= Store.MODE_DIRECT
+        val worker = store.workerHost; val ip = store.outboundHost; val spoof = store.spoofName
+        val secret = store.workerSecret; val h3 = store.http3
         Executors.newSingleThreadExecutor().execute {
             try {
+                if (ownEngine) {
+                    Engine.setHTTP3(h3)
+                    Engine.setSpoofSNI(spoof)
+                    Engine.start(filesDir.absolutePath, worker, ip, 0, 1L, secret)
+                    val err = Engine.probe()
+                    if (err.isNotEmpty()) { Engine.stop(); throw java.io.IOException(err) }
+                }
                 val uri = Engine.startVPN()
                 runOnUiThread {
                     startForegroundService(Intent(this, VpnModeService::class.java))
@@ -2072,6 +2089,7 @@ open class MainActivity : AppCompatActivity() {
     /** Ends VPN Mode on our side; [disconnect] also ends the Magic V2Ray session (not needed when it ended it itself). */
     private fun stopVpn(disconnect: Boolean) {
         try { Engine.stopVPN() } catch (_: Throwable) {}
+        if (store.mode >= Store.MODE_DIRECT) try { Engine.stop() } catch (_: Throwable) {} // it only served the VPN
         stopService(Intent(this, VpnModeService::class.java))
         if (disconnect) MagicV2Ray.disconnect(this)
     }
@@ -2086,7 +2104,7 @@ open class MainActivity : AppCompatActivity() {
 
     /** Direct / HTTP / SOCKS5: no Worker and no local engine, the WebView talks to the network or to your proxy itself. */
     private fun startNoEngine() {
-        try { Engine.stop() } catch (_: Throwable) {}
+        if (!Engine.vpnActive()) try { Engine.stop() } catch (_: Throwable) {} // VPN Mode may still be using it
         caCert = null
         val m = store.mode
         val host = store.proxyHost.trim(); val port = store.proxyPort

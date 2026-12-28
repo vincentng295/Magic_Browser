@@ -87,7 +87,9 @@ New Tab page) takes its colors from the wallpaper; Android < 12 uses a fallback 
 The launcher icon has a monochrome layer, so it supports Android 13+ themed icons. Default homepage: https://duckduckgo.com/
 (change it in Settings or `Store.HOME_DEFAULT`).
 
-## VPN Mode (Magic V2Ray, Blind only)
+## VPN Mode (Magic V2Ray)
+
+Available in any mode while signed in to your Worker's Cloudflare account, otherwise in Blind mode only.
 
 Menu → **VPN Mode** sends the whole device through the engine, using [Magic V2Ray](https://github.com/vincentng295/Magic_V2Ray) as the VPN:
 

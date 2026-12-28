@@ -43,6 +43,7 @@ type core struct {
 	ln                          net.Listener
 	mu                          sync.Mutex
 	vpnMu                       sync.Mutex // VPN Mode SOCKS5 inbound (socks.go)
+	vpnUsed                     atomic.Bool
 	vpnLn                       net.Listener
 	vpnURI                      string
 	ech                         []byte

@@ -116,7 +116,9 @@ kéo để làm mới, cuộn ẩn thanh, video toàn màn hình, quyền camera
 Autofill của Android, chế độ sáng/tối, cỡ chữ, chọn công cụ tìm kiếm, cài đặt Worker/IP/trang chủ.
 Chưa có: tab ẩn danh (WebView nhiều profile có thể không áp dụng proxy -> rò rỉ), extension, đồng bộ, tải blob:.
 
-## Chế độ VPN (Magic V2Ray, chỉ Blind)
+## Chế độ VPN (Magic V2Ray)
+
+Dùng được ở mọi chế độ khi đã đăng nhập tài khoản Cloudflare của Worker, nếu chưa thì chỉ ở chế độ Blind.
 
 Menu → **Chế độ VPN** đưa cả thiết bị qua engine, dùng [Magic V2Ray](https://github.com/vincentng295/Magic_V2Ray) làm VPN:
 
