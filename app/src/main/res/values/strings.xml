@@ -407,7 +407,7 @@
     <string name="token_step_7">7. Check the summary and tap “Create Token”.</string>
     <string name="token_step_8">8. Copy the token now (it is shown only once) and paste it into the app. Never share it.</string>
     <string name="cf_redeploy">Redeploy Worker</string>
-    <string name="cf_locked">The hostname is fixed while signed in. Sign out to use another one.</string>
+    <string name="cf_locked">a-z, 0-9 and “-”. A new name creates a new Worker and switches to it; the old one stays on Cloudflare. An existing Worker with the same name is overwritten.</string>
     <string name="cf_sign_out_msg">Sign out? This profile forgets the token and the Worker and switches to Direct if it was using it. The Worker stays in your Cloudflare account.</string>
     <string name="field_spoof_on">Spoof SNI</string>
     <string name="field_spoof">Spoof SNI domain (empty = use Address)</string>

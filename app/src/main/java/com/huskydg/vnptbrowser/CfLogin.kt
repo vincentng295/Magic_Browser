@@ -30,7 +30,7 @@ class CfLogin(ctx: Context, private val profileId: String) {
         get() = sp.getString(k("proxyip"), "")!!
         set(v) = sp.edit().putString(k("proxyip"), v).apply()
 
-    /** The Worker deployed under this login: while signed in its name can't change. */
+    /** The Worker last deployed under this login. */
     var deployedHost: String
         get() = sp.getString(k("host"), "")!!
         set(v) = sp.edit().putString(k("host"), v).apply()

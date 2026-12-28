@@ -142,11 +142,10 @@ class CloudflarePage(
         card.addView(button(R.string.cf_sign_out, outlined = true) { onSignOut() })
         body.addView(card)
 
-        // Once deployed the hostname is fixed until sign-out: deploying again replaces the same Worker
+        // The same name replaces the deployed Worker; a new name creates another one and switches to it
         val deployed = login.deployedHost.isNotEmpty() && login.deployedHost == currentHost
         if (deployed) body.addView(ui.tv(currentHost, 16f, pal.onSurface, bold = true).apply { setPadding(0, ui.dp(12), 0, 0) })
         val name = field(body, R.string.cf_worker_name, login.workerName)
-        name.isEnabled = !deployed
         body.addView(note(if (deployed) R.string.cf_locked else R.string.cf_worker_name_help))
         val sub = if (subdomain == "") field(body, R.string.cf_subdomain, "") else null
 

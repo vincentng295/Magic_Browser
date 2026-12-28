@@ -407,7 +407,7 @@
     <string name="token_step_7">7. Kiểm tra lại rồi bấm “Create Token”.</string>
     <string name="token_step_8">8. Sao chép token ngay (chỉ hiện một lần) và dán vào app. Đừng chia sẻ token cho ai.</string>
     <string name="cf_redeploy">Dựng lại Worker</string>
-    <string name="cf_locked">Hostname cố định khi đang đăng nhập. Đăng xuất nếu muốn dùng hostname khác.</string>
+    <string name="cf_locked">a-z, 0-9 và “-”. Đổi tên sẽ tạo Worker mới và chuyển sang dùng nó; Worker cũ vẫn còn trên Cloudflare. Worker trùng tên sẽ bị ghi đè.</string>
     <string name="cf_sign_out_msg">Đăng xuất? Hồ sơ này sẽ quên token và Worker, chuyển về Direct nếu đang dùng nó. Worker vẫn còn trong tài khoản Cloudflare của bạn.</string>
     <string name="field_spoof_on">Spoof SNI</string>
     <string name="field_spoof">Spoof SNI domain (để trống = dùng Address)</string>
